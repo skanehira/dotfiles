@@ -43,13 +43,17 @@ DEFAULT=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
 ```bash
 CLONE=$(git rev-parse --show-toplevel)
 git -C "$CLONE" fetch origin
+cd "$CLONE" && sh ~/.claude/skills/dev-impl/scripts/cleanup.sh
 git -C "$CLONE" check-ignore -q .claude/worktrees/x ||
   echo '.claude/worktrees/' >>"$(git -C "$CLONE" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
 WT="$CLONE/.claude/worktrees/dev-feat-spec-$(date +%Y%m%d-%H%M%S)"
 git -C "$CLONE" worktree add --detach "$WT" "origin/$DEFAULT"   # 直しのモードでは "origin/<PR のブランチ>"
+[ -z "${CLAUDE_PID:-}" ] || echo "$CLAUDE_PID" >"$(git -C "$WT" rev-parse --absolute-git-dir)/dev-feat-spec-owner"
 cd "$WT"
 ```
 
+- `cleanup.sh` は、前の起動までに残ったものを片付ける。設計 PR は人がこのスキルの終わった後に merge するので、merge 済みの `design/issue-<N>` のブランチ (手元と origin) はここで消える。途中で止まった起動が残した `dev-feat-spec-<時刻>` の worktree も、変更が無く push 済みなら消える。消す条件は `/dev-impl` の SKILL.md「Step 3: 終了処理」の後片付けにある。出力の `KEPT:` の行は、消す候補なのに消さなかったもの (変更が残る worktree など) なので、最終報告に載せる。終了コードが 0 でなければ、標準エラーを最終報告に書いて先へ進む (片付けができなくても設計はできる)
+- `dev-feat-spec-owner` は、この worktree を作ったセッションの印である。worktree の git ディレクトリに置くので、作業ツリーを dirty にしない。`cleanup.sh` は、印の pid の Claude Code が動いている worktree を消さない (作った直後の worktree は変更が無く push 済みに見えるため)。Claude Code の外 (`CLAUDE_PID` が無い) では印を書けず、その worktree は終わった後も `KEPT:` に出て残る。人が `git worktree remove` で消す
 - `info/exclude` に足すのは、worktree の置き場所が clone の作業ツリーを dirty にしないためである。`.gitignore` と違ってコミットが要らない
 - 以降のコマンドは、すべて `$WT` で実行する。Bash の作業ディレクトリは呼び出しをまたいで残らないことがあるので、上の `cd` に頼らず、毎回 `git -C "$WT" …` か `cd "$WT" && …` の形で書く (`gh pr create` と検査のスクリプトも `cd "$WT" && …` で動かす)。残らないまま素の `git switch` を流すと、手元の clone のブランチが切り替わる
 - ファイルの Read・Edit・Write も `$WT` の下の絶対パスで行う (`$CLONE` の下のファイルは古いことがある)。手順 6 の検査とコミットを委ねる subagent にも、`$WT` と `$WT` の下の絶対パスを渡す
@@ -57,6 +61,7 @@ cd "$WT"
 - 終わったら (最終報告の後と、途中で止まったとき)、次の 2 つがどちらも空なら `git -C "$CLONE" worktree remove "$WT"` で消す。空でなければ消さず、`$WT` のパスを最終報告に書く。ブランチは push してあるので、worktree を消しても PR は残る
   - `git -C "$WT" status --porcelain` (未コミットの変更)
   - `git -C "$WT" rev-list HEAD --not --remotes` (push していないコミット。直しのモードは detach で作業するので、push に失敗したコミットは worktree を消すと辿れなくなる)
+- 作業用のディレクトリ `SCRATCH` (手順 2) を作ったときは、worktree と同じときに `rm -rf <SCRATCH の値>` で消す (変数ではなく控えたパスを書く)。下書きは issue と PR に反映済みで、画面の画像も PR に添付済みなので、次の起動は使わない
 
 ## 読むもの
 
@@ -184,7 +189,7 @@ issue の本文を、/dev-impl が読む形に書き直した下書きを作る 
 
 ### 8. 最終報告
 
-次を issue ごとに 1 行で並べる: 番号、振り分け (設計 PR / 修正方針 / 判断待ち / 飛ばした)、PR の URL か理由、検査の結果 (high・medium の件数)。最後に、設計 PR を出した issue と修正方針を出した issue を並べ、人が承認したら `ready` を付ける必要があることを 1 文で書く。あわせて、`Design-for:` の PR が merge 済みなのに `design-review` のまま残る issue を並べる (`ready` の付け忘れ。このスキルは付け替えず、人に知らせるだけにする)。
+次を issue ごとに 1 行で並べる: 番号、振り分け (設計 PR / 修正方針 / 判断待ち / 飛ばした)、PR の URL か理由、検査の結果 (high・medium の件数)。最後に、設計 PR を出した issue と修正方針を出した issue を並べ、人が承認したら `ready` を付ける必要があることを 1 文で書く。あわせて、`Design-for:` の PR が merge 済みなのに `design-review` のまま残る issue を並べる (`ready` の付け忘れ。このスキルは付け替えず、人に知らせるだけにする)。`cleanup.sh` の `KEPT:` の行もここに並べる。
 
 ## 直しのモード
 

@@ -105,7 +105,7 @@ worktree のときは、チェックアウト直後の worktree でテストと 
 
 `go.mod` と `Cargo.toml` は、ビルドのときに依存を取るのでコマンドは要らない。その手順でテストが動くかは、2.0 で最初の worktree を作ったときに確かめる。
 
-作業ログ用のディレクトリを作る: `SCRATCH=<scratchpad>/dev-impl-$(date +%Y%m%d-%H%M%S)` (`<scratchpad>` はこのセッションの scratchpad のディレクトリ。report JSON の置き場で、git 管理外)。
+作業ログ用のディレクトリを作る: `SCRATCH=<scratchpad>/dev-impl-$(date +%Y%m%d-%H%M%S)` (`<scratchpad>` はこのセッションの scratchpad のディレクトリ。report JSON の置き場で、git 管理外)。SCRATCH は run の終わりにも消さない。review JSON は、収束の判定を飛ばしていないかを後から数え直す材料だからである。scratchpad はセッションごとの場所で、再起動などで消える。
 
 ## Step 1: issue の収集と着手順
 
@@ -240,7 +240,7 @@ git -C "$WT" checkout -- . && git -C "$WT" clean -fd
 
 - **ポート**: 並列のときは、スロット番号から決めて渡す (worktree セットアップ手順の基準ポート + s × 10)。implementer と review-impl には起動時の `port` の行で渡し (2.2・2.3 の fix を含む)、並列度 1 では `port` の行ごと省く。Haiku に委譲する検証では、プロジェクトの worktree セットアップ手順が定める形でコマンドに含める (モデル方針「Haiku への委譲」)
 - **待ち方**: subagent を起動したら、その issue の subagent の完了だけを待つ。並列で走る他の issue の subagent の起動とは並列でよく、他の issue の進行は待たない
-- merge した issue の worktree は、`merge-pr.sh --worktree "$WT"` (2.4 手順 4) が消す。駐車 (2.6) した issue の worktree は、WIP を push したうえで `git -C "$REPO_DIR" worktree remove "$WT"` で削除する (残すと、次回の再開で `issue-<N>` のブランチを checkout できない)
+- merge した issue の worktree は、`merge-pr.sh --worktree "$WT"` (2.4 手順 4) が消す。駐車 (2.6) した issue の worktree は、WIP を push したうえで `git -C "$REPO_DIR" worktree remove "$WT"` で削除する (残すと、次回の再開で `issue-<N>` のブランチを checkout できない)。どちらでも消せずに残ったものは、Step 3 の手順 3 の後片付けが拾う
 
 ### 2.1 着手
 
@@ -604,7 +604,7 @@ CI を最大 60 分待つので、Bash ツールの上限 (600000 ms) を超え�
 
 | 終了コード | 意味 | 動作 |
 | --- | --- | --- |
-| 0 | merge と完了処理を終えた | 出力の `CI:` の行を 2.5 の完了コメントにそのまま使い、`BRANCH:`・`PARENT:` の行は 2.5 の表と Step 3 の最終報告に回す。2.5 へ |
+| 0 | merge と完了処理を終えた | 出力の `CI:` の行を 2.5 の完了コメントにそのまま使い、`PARENT:` の行は 2.5 の表に回す (`BRANCH:` の行は 2.5 の末尾のとおり何もしない)。2.5 へ |
 | 1 | 使い方の誤り、gh か git の失敗。merge の後に PR の状態を取れなかったとき (`MERGE_UNKNOWN:` の行) も 1 | `MERGE_UNKNOWN:` なら同じコマンドを 1 回だけ再実行する。merge 済みなら `ALREADY_MERGED:` の行が出て後片付けと完了処理だけを行い、`CI:` の行は出ないので、完了コメントの CI の欄は 1 回目の出力を使う。2 回目も `MERGE_UNKNOWN:` なら、merge 済みかもしれないので駐車せず、`mark <番号> parked` を書いて依存元を待たせ、Step 3 の最終報告で PR の状態を人に確かめてもらう。`MERGE_UNKNOWN:` 以外は標準エラーを添えて 2.6 へ |
 | 10 | `issue-$N` の PR が無い (`NO_PR`) か、PR が issue を close しない (`NOT_LINKED`) | 2.6 へ |
 | 11 | CI が失敗した (`CI_FAIL:` の行に check の名前とリンク) | merge せず 2.6 へ。fix のラウンドは回さない。ローカル検証が green で CI だけが red なのは環境差の疑いが強く、どちらを正とするかは人間が決める。駐車コメントに `CI_FAIL:` の行を列挙する |
@@ -625,7 +625,7 @@ CI を最大 60 分待つので、Bash ツールの上限 (600000 ms) を超え�
 - **CI の待ちには上限を設ける**: `gh pr checks --watch` は上限を持たないので使わず、30 秒おきに `bucket` を引き直す。全件が `pass` か `skipping` なら merge、`fail` か `cancel` が 1 件でもあれば (pending が残っていても) 止まる。知らない `bucket` は終わっていないものとして待つ。上限 (`--ci-timeout <分>`、既定 60 分) は、checks の登録を待ち始めてからの経過時間で数え、過ぎても終わらなければ止まる。`gh pr checks` の失敗は 2 回までなら待って引き直し、3 回続いたら止まる。`--required` は付けない (branch protection が必須にした checks だけでなく全 checks を見る)
 - **merge の成否は PR の状態が `MERGED` かで判定する**: `--delete-branch` の副作用は gh のバージョンと引数によって変わり、成功しても非ゼロを返す構成がありうる。exit code が非ゼロで `MERGED` でなければ、`mergeable` と `mergeStateStatus` でコンフリクト (13) かそれ以外 (14) かを分ける。exit code が 0 で `MERGED` でなければ、状態を 1 回だけ引き直す
 - **merge の後は止めない**: 後片付けと完了処理は、失敗しても最後まで進め、失敗があれば 15 を返す。merge 済みの issue を駐車すると、再実行しても open の PR が無く、完了処理に戻れないため
-- **手元のブランチは自分で消す**: `gh pr merge --repo <slug> --delete-branch` はリモートのブランチしか消さない (gh 2.97.0 で実測。`--repo` を指定するとローカル削除の経路を丸ごと無効化する)。残すと Step 1 の再開判定が「中断からの復帰」として誤発火し、次回の `worktree add -b issue-$N` も失敗する。worktree をブランチより先に消し、チェックアウト中なら既定のブランチへ switch してから消す。消せなければ**駐車はせず** (merge は済んでいる) 出力の `BRANCH:` の行を最終報告の残存ブランチに載せる
+- **手元のブランチは自分で消す**: `gh pr merge --repo <slug> --delete-branch` はリモートのブランチしか消さない (gh 2.97.0 で実測。`--repo` を指定するとローカル削除の経路を丸ごと無効化する)。残すと Step 1 の再開判定が「中断からの復帰」として誤発火し、次回の `worktree add -b issue-$N` も失敗する。worktree をブランチより先に消し、チェックアウト中なら既定のブランチへ switch してから消す。消せなければ**駐車はせず** (merge は済んでいる)、消し損ねたものは Step 3 の手順 3 の後片付けが拾う
 
 **終了コード 13 (コンフリクトの疑い) の復旧**: 駐車 → 再開の間や、並列の先行 merge でデフォルトブランチが進んだ場合に起きる。`git -C "$WORK_DIR" fetch origin` で先行 merge を取り込んでから `git -C "$WORK_DIR" rebase origin/$DEFAULT` を試み、**その作業ツリーで手順 2 の検証をもう 1 巡回して green を確認してから** `git -C "$WORK_DIR" push --force-with-lease origin "issue-$N"` で押し直す (rebase 後は履歴が書き変わっており、素の push は non-fast-forward で必ず拒否される)。先行 merge の内容と組み合わせて壊れていないかは、rebase 後に実行するまで分からない。解消できなければ `git -C "$WORK_DIR" rebase --abort` で rebase の前に戻してから 2.6 へ。rebase では動作確認の証跡を取り直さない (この issue 自身の差分は変わらない)。押し直したら `gh pr comment` で「rebase 後の HEAD は `<sha>`。動作確認の証跡は rebase 前の `<sha>` で取ったもの」と 1 件残す。押し直すと CI が新しい HEAD で走り直すので、`merge-pr.sh` をもう一度実行する (PR の HEAD が押し直したコミットに追いつくのを待ち、CI ゲートの最初、checks の登録を待つところからやり直す)。復旧は 1 回までとし、もう一度 13 が出たら 2.6 へ。
 
@@ -643,7 +643,7 @@ CI を最大 60 分待つので、Bash ツールの上限 (600000 ms) を超え�
 | `なし (親に紐付いていない)` | **正常系**。ただし dev-spec の紐付け漏れの兆候なので、番号を控えて Step 3 の最終報告に載せる |
 | `確かめられない (...)` か `#<親> を close できなかった` | 親の close をスキップし、番号を控えて Step 3 の最終報告に載せる (紐付いていない場合と同じ扱いに丸めない。Step 3 の掃き掃除がもう一度判定する) |
 
-`BRANCH:` の行が「消した」「手元に無い」以外 (消せない・残った・確かめられない) なら、その行を Step 3 の最終報告の「消せなかったブランチ・worktree」に載せる。
+`BRANCH:` の行が「消した」「手元に無い」以外 (消せない・残った・確かめられない) でも、ここでは何もしない。Step 3 の手順 3 の後片付けがもう一度消し、消せなければその `KEPT:` の行が最終報告に出る。
 
 **PR に `<!-- dev-impl-findings: pending -->` のコメントがあれば、完了コメントの前に、指摘 1 件につき issue を 1 件作る** (SCRATCH の有無や再開かどうかに関わらず、PR のコメントを読んで作る)。dev-triage が指摘ごとに採点するので、束ねない。状態のラベルは付けない (未整理として、人が次に起動する `/dev-triage` が拾う)。
 
@@ -708,7 +708,7 @@ gh issue comment "$N" --repo "$REPO_SLUG" --body "<状況: 何を試し、何が
 
 **run 全体を停止するのは次の 2 つだけ**: (1) 残りの全 issue が未解消 issue に依存してブロックされた (2) `contract_break` の内容が後続 issue の前提を崩し、進めるとやり直しになる。
 
-停止時も、未解消 issue の一覧と理由に加えて、Step 3 の手順 2 (作り残しを拾い、作った issue を並べる) を行う。
+停止時も、未解消 issue の一覧と理由に加えて、Step 3 の手順 2 (作り残しを拾い、作った issue を並べる) と手順 3 (後片付け) を行う。
 
 ## Step 3: 終了処理
 
@@ -740,12 +740,26 @@ done
    - この run で作った issue を、severity (followup → medium) ごとに番号とタイトルで最終報告の先頭に出す。0 件なら出さない
    - 直した指摘と issue にした指摘を「早見表にあった種類か」で分ける。早見表 (`dev-impl-implementer.md`「実装後のセルフチェック」) に無かった種類は、次回の早見表に足す候補として最終報告に列挙する (表に足すかは人間が決める)
    - `docs/pending-review/` が残っているリポジトリでは、ファイル数とパスだけを最終報告に 1 行で出す。中身は読まず、ファイルも足さない
-3. 最終報告 (会話で 1 回だけ。run レポート文書は作らない):
+3. **後片付け**: 手順 2 の後に、`$REPO_DIR` で次を実行する。この run と前の run が残した worktree とブランチのうち、作業の終わったものを消す:
+
+```bash
+cd "$REPO_DIR" && sh ~/.claude/skills/dev-impl/scripts/cleanup.sh
+```
+
+   2.4 と 2.6 の片付けは、その issue の worktree とブランチだけを、その場で消す。この手順は、それらが消し損ねたもの (`merge-pr.sh` の `BRANCH:` の行、終了コード 15 や `MERGE_UNKNOWN` で止まった issue、駐車した PR を人が merge したもの) と、`/dev-feat-spec` が残したものを拾う。`/dev-feat-spec` も起動のたびに同じスクリプトを実行する。スクリプトが守っている規則 (変えるときは `cleanup.sh` も同じに直す):
+
+   - **merge 済みの PR のブランチだけを消す**: 対象は `issue-<N>` と `design/issue-<N>` で、同じ持ち主のリポジトリからの merge 済みの PR があり、open の PR が無いものに限る。merge されずに close された PR のブランチは残す (人が開き直すことがある)
+   - **PR に無いコミットを失わない**: 手元と origin のブランチは、先頭のコミットが merge 済みの PR の HEAD と同じときだけ消す。squash merge したブランチはデフォルトブランチから辿れないので、`git branch -d` の判定は使えない
+   - **作業中のものに触れない**: worktree は `.claude/worktrees/` の下の `issue-<N>` と `dev-feat-spec-<時刻>` だけを見る。未コミットの変更か追跡していないファイルがあれば消さない (`--force` を使わない)。実行した場所の作業ツリーと、そこで checkout しているブランチも消さない。動いている別のセッションが担当の印を持つ issue は、merge 済みでも触らない。`dev-feat-spec-<時刻>` の worktree は、作ったセッション (`dev-feat-spec-owner` の pid) が別のセッションとして動いていれば触らない。印の無い worktree は、動いているかを判定できないので消さない
+   - **origin のブランチも消す**: `gh pr merge --delete-branch` が消し損ねた `issue-<N>` と、人が merge した設計 PR の `design/issue-<N>` が残るためである。比べた後に push されたコミットを消さないよう、`--force-with-lease` で比べた先頭のままのときだけ消す
+
+   出力の `REMOVED:` と `DELETED:` の行は消したもの、`KEPT:` の行は消す候補なのに消さなかったもの (と理由) である。候補は、merge 済みのブランチとその worktree と、動いているセッションのものでない `dev-feat-spec-<時刻>` の worktree である。`KEPT:` の行は最終報告の「消せなかったブランチ・worktree」に載せる。終了コードが 0 でなければ、標準エラーを同じ欄に書く。
+4. 最終報告 (会話で 1 回だけ。run レポート文書は作らない):
    - 実装した issue と PR の一覧
    - 着手できなかった issue を理由ごとに: 塞いでいる open の依存先 (番号とラベル。ラベルは `gh issue view <番号> --json labels` で引く)、依存の循環 (`cycle`)、どこにも無い依存先 (`unknown`)、読めない依存の行 (`badline`)、対象にならない番号 (`#<番号> は対象にならない`)、別のセッションが担当中 (`claimed`。セッション ID も書く)
    - close した親 (tracking) issue と、open のまま残した親 (子が残っている / 子ゼロ / 判定不能の別に)
    - 2.5 で親 close を判定できなかった子 issue の番号 (親に紐付いていない 404 の子と、API 失敗の子を分けて)
-   - 消せなかったブランチ・worktree (`merge-pr.sh` の `BRANCH:` の行) と、merge の後の処理に失敗した issue (終了コード 15 の 2 回目の `ISSUE:`・`LABEL:` の行)
+   - 消せなかったブランチ・worktree (手順 3 の `KEPT:` の行。`merge-pr.sh` の `BRANCH:` の行で残ったものも、ここに出る) と、merge の後の処理に失敗した issue (終了コード 15 の 2 回目の `ISSUE:`・`LABEL:` の行)
    - close しなかった、dev-spec の形でないタイトルの `tracking` の親 (手順 1)
    - issue にできなかった指摘 (2.5)
    - `needs-human` で駐車した issue と、人間がすべき決定。報告を読む時点のユーザーは issue の中身を覚えていない前提で、issue ごとに `~/.claude/guidelines/core/collaboration.md`「質問・提案の形式」に従って書く。どの件の話かは issue の番号とタイトルで示す
