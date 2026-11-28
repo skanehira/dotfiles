@@ -35,7 +35,7 @@
 - 実装手続き (TDD 適用判断 / 動作検証の手段 / 外科的変更 / コードコメント / 多段タスクの DoD) → `~/.claude/guidelines/core/implementation.md`
 - 検証コマンドの規律 (陽性・陰性対照) → `~/.claude/guidelines/core/verification.md`
 - 設計原則 (SOLID / YAGNI / 凝集度・結合度・コロケーション / 外界 DI) → `~/.claude/guidelines/core/design.md`
-- テスト方針 (戦略 / ピラミッド / シナリオ網羅 / 待ち時間を作らない / E2E のログインの使い回し) → `~/.claude/guidelines/core/testing.md`
+- テスト方針 (戦略 / ピラミッド / シナリオ網羅 / 待ち時間を作らない / 上限の境界を量を作らずに確かめる / E2E のログインの使い回し) → `~/.claude/guidelines/core/testing.md`
 - コミット規約 → `~/.claude/guidelines/core/commit.md` (subject 形式を検証する機械ゲートは無い。自律遵守する)
 - 言語・フレームワーク別の規約 (触るコードに当たるものの全ファイル): React (`*.tsx` / `*.jsx`) → `~/.claude/guidelines/frontend/react/`、Go → `~/.claude/guidelines/backend/go/`、Rust → `~/.claude/guidelines/backend/rust/`
 - 実装はメインループ直営で行い、テスト実行 (巨大出力のみ) とコミット実行は Haiku に委譲する (判断基準は `~/.claude/guidelines/core/orchestration.md`「委譲の判断」)
