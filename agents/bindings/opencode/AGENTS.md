@@ -35,7 +35,7 @@
 | 配信中モデルの選択 (プラグイン) | `~/.config/opencode/plugins/spark-served.ts` | `agents/bindings/opencode/plugins/spark-served.ts` | 即反映 (symlink。読み直しの確度は上の行と同じ) |
 | TUI のキーバインドとテーマ | `~/.config/opencode/cli.json` | `agents/bindings/opencode/cli.json` | 即反映 (symlink)。**TUI でテーマなどを変えると symlink が実ファイルに置き換わり repo との同期が切れる**ので、変えるときは repo 側を編集する |
 
-**hooks はこの表に無い。** OpenCode はシェルコマンドを hook として登録する仕組みを持たない (拡張手段は TypeScript のプラグインだけである)。そもそもこのハーネスは deny する hook を 1 本も持っていないため、移植すべきものも無い (→「hooks は OpenCode では動かない」節)。
+**hooks はこの表に無い。** OpenCode はシェルコマンドを hook として登録する仕組みを持たない (拡張手段は TypeScript のプラグインだけである)。Claude Code に登録している日本語ガード (`dotfiles/agents/hooks/japanese-guard.py`) も、Claude Code の会話の記録の形式を読むので移植しない (→「hooks は OpenCode では動かない」節)。
 
 **スキルは `~/.claude/skills` と `~/.agents/skills` の両方から読まれる。** 同じ名前のスキルは 1 つにまとまるので二重には並ばない (スキルの識別子は `SKILL.md` の親ディレクトリ名)。その代わり、Codex 向けの除外リスト (`nix/modules/home/codex.nix` の `claude_only_skills`) は OpenCode には効かず、`utility-session-profile` や Claude Code の同期キャッシュ (`~/.claude/skills/synced/` の下のスキル)、`~/.claude/skills/README.md` (スキル置き場の直下にある `*.md` はスキル扱いになる) も見える。Claude Code 専用の前提で書かれたスキル (`utility-session-profile` は Claude Code のセッションログしか読まない) は使わない。
 
@@ -132,6 +132,6 @@ readlink -f ~/.claude/guidelines                # dotfiles の agents/guidelines
 
 ## hooks は OpenCode では動かない
 
-**OpenCode に hooks は配られていない。** そもそもこのハーネスは deny する hook を 1 本も持っていないうえ、OpenCode はシェルコマンドを hook として登録する仕組みを持たない (拡張手段は TypeScript のプラグインだけで、Claude Code の hooks のようにコマンドの終了コードで操作を拒否するゲートは作れない)。
+**OpenCode に hooks は配られていない。** 自作の deny する hook は無い。そのうえ OpenCode は、シェルコマンドを hook として登録する仕組みを持たない。拡張手段は TypeScript のプラグインだけで、コマンドの終了コードで操作を拒否するゲートは作れない。
 
 dev-impl の修正の周回の打ち切り (収束の判定とレビューの上限) は**自律遵守**である。

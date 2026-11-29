@@ -49,6 +49,27 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${GHQ_ROOT:-$HOME/dev}/github.com/skanehira/dotfiles/agents/hooks/japanese-guard.py\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*__wrap_up",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${GHQ_ROOT:-$HOME/dev}/github.com/skanehira/dotfiles/agents/hooks/japanese-guard.py\""
+          }
+        ]
+      }
     ]
   },
   "statusLine": {

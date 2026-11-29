@@ -40,7 +40,7 @@ args = ["-y", "@upstash/context7-mcp"]
 command = "npx"
 args = ["chrome-devtools-mcp@latest"]
 
-# hooks はこのファイルには無い。このハーネスは機械ゲートを 1 本も持たないので、
-# 移植すべきものが無い (Claude Code 向けにも無い)。
+# hooks はこのファイルには無い。自作の deny する hook は無く、Claude Code の日本語ガード
+# (agents/hooks/japanese-guard.py) は Claude Code の会話の記録を読むので移植しない。
 # 追加するときは必ずこのファイル (system レイヤー) に書く。~/.codex/hooks.json (user レイヤー)
 # に置いたものは /hooks で承認するまで無言でスキップされ、警告も出ない。

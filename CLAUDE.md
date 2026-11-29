@@ -4,7 +4,7 @@
 
 - 種別: プロジェクト運用ガイド
 - 対象読者: このリポジトリで作業する Claude / Codex / OpenCode
-- 最終確認: 2026-11-28。**本書の件数 (スキル 51 本・subagent 4 本・`enabledPlugins` 23 件で有効 20 本・`settings.json` の hooks 1 件・`packages-android.nix` 19 エントリ) は実環境に依存するので、疑わしいときは数え直す**
+- 最終確認: 2026-11-28。**本書の件数 (スキル 51 本・subagent 4 本・`enabledPlugins` 23 件で有効 20 本・`settings.json` の hooks 3 件・`packages-android.nix` 19 エントリ) は実環境に依存するので、疑わしいときは数え直す**
 
 ## Repository Overview
 
@@ -158,7 +158,7 @@ aarch64 検証は `--platform linux/arm64` + flake target を `.#skanehira-aarch
   - 配布先と構成は「AI エージェントのハーネス (agents/)」節を参照
 - **agents/bindings/codex/** — Codex 固有の設定 (ハーネス本体は `agents/` 直下)
   - `config.toml` — git 管理する Codex 共通設定。Codex の system レイヤー `/etc/codex/config.toml` として dotfiles 直接 symlink され、CLI / ChatGPT.app 内 Codex を含む全クライアントに読まれる (live edit 可能)
-  - `config.toml` に hooks は書いていない。このハーネスは機械ゲート (deny する hook) を 1 本も持たないので、移植すべきものが無い。Codex へ hook を配るときの置き場は「hooks (agents/hooks/)」節にある
+  - `config.toml` に hooks は書いていない。自作の deny する hook は無く、Claude Code に登録している日本語ガードも移植しない (理由は「hooks (agents/hooks/)」節)。Codex へ hook を配るときの置き場も同じ節にある
   - `AGENTS.md` — Codex のグローバル指示。`~/.codex/AGENTS.md` へ symlink され、共通の正本 (`~/.claude/CLAUDE.md`) を読む指示と Claude 綴りの読み替え表を持つ
   - `~/.codex/config.toml` (user レイヤー) は dotfiles で管理しない。Codex 自身が書き込む可変状態で、書かれるものの例は `[projects.*]` trust / `/model` の選択 (`model` / `model_reasoning_effort`) / `notify` / `[plugins.*]` / `[marketplaces.*]` / `[hooks.state]` である。ここにあるキーは system レイヤー (`/etc/codex/config.toml`) の同名キーより優先され続ける。`[mcp_servers.*]` は両レイヤーに現れる。全マシン共通のサーバ (context7 / chrome-devtools) は `config.toml` で配り、マシン固有のものは Codex が user レイヤーに書く
   - `/etc/codex/config.toml` の確認: `readlink -f /etc/codex/config.toml` が dotfiles の `agents/bindings/codex/config.toml` に解決すること
@@ -392,7 +392,7 @@ agents/
 ├── guidelines/          ← core/ backend/ frontend/ infra/ (起動時には自動で読まれない。グローバル指示が Read を指示する)
 ├── skills/              ← 51 本 (git 管理分。16 本は外部からの vendor で、wondelai/skills の 11 本、openai/skills の 2 本、ayghri/i-have-adhd・nanaism/yomiyasu・cloudflare/security-audit-skill の各 1 本。出典は `LICENSE-wondelai` / `LICENSE-yomiyasu` / `LICENSE-cloudflare`、openai の 2 本は各ディレクトリの `LICENSE.txt`、i-have-adhd は `SKILL.md` の frontmatter。配布除外は →「スキルの配布先の限定」節)
 ├── subagents/           ← 4 本 (Claude Code 形式が正本。Codex / OpenCode へは書式変換して配る)
-├── hooks/               ← herdr-agent-state.sh のみ (herdr 本体の配布物。自作ゲートは無い)
+├── hooks/               ← herdr-agent-state.sh (herdr 本体の配布物) と japanese-guard.py (外部から取り込んだ日本語ガード)。自作の hook は無い
 ├── scripts/             ← sync-subagents.ts (Codex / OpenCode への書式変換) / subagent-format.ts / mutate-check.ts ほか
 ├── knowledge-profile.md ← utility-doc-reading が読み書きする
 └── bindings/            ← ランタイム固有
@@ -543,19 +543,27 @@ ready ── /dev-impl ──▶ in-progress ──▶ close
 
 ### hooks (agents/hooks/)
 
-**deny する自作 hook は 1 本も無い。** `agents/hooks/` に置いてあるのは herdr 本体が配布する `herdr-agent-state.sh` の 1 本だけで、これは deny するゲートではなく herdr へセッション状態を渡すスクリプトである。
+**`agents/hooks/` には外部の配布物を 2 本置いており、自作の hook は無い。** 応答を止めるゲートは日本語ガード `japanese-guard.py` の 1 本だけで、`herdr-agent-state.sh` は herdr へセッション状態を渡すスクリプトである。
 
 hook 以外の機械的な強制は 1 つだけ残っている。`agents/subagents/dev-impl-implementer.md` の `tools` から `Agent` を除いて**葉性を構造的に強制**している (subagent には親の hooks が届かず、指示文では違反を検出できないため)。
 
 | ファイル | 起動元 | 役割 |
 | --- | --- | --- |
 | `herdr-agent-state.sh` | Claude Code の `settings.json` の SessionStart (`~/.claude/hooks/` 経由) | herdr にセッション状態を渡す。herdr 本体が配布するファイル。`settings.json` 側の登録は mac の絶対パス (`bash '/Users/skanehira/.claude/hooks/herdr-agent-state.sh' session`) で書かれ、OS の条件が無い。そのため Linux でも SessionStart で起動されるが、そのパスにファイルが無く bash が失敗する |
+| `japanese-guard.py` | Claude Code の `settings.json` の Stop と PreToolUse (matcher は `mcp__.*__wrap_up`)。`python3` で `${GHQ_ROOT:-$HOME/dev}` 経由の絶対パスを起動する | ターンの本文の英字が日本語の文字数の 3 倍を超えたら、Stop を block して日本語で書き直させる。差し戻しは 1 ターンに 1 回までである。PreToolUse では、英語で書いた「次の一手」の箱 (デスクトップアプリの `wrap_up` ツール) を deny する。判定の詳細と環境変数 `JAPANESE_GUARD_*` はファイル冒頭の docstring にある |
 
-`~/.claude/hooks` の symlink はこの 1 本のためだけにある。ディレクトリごと消すと herdr の SessionStart が絶対パスで参照できなくなる。
+日本語ガードは次の前提で置いている。
 
-**deny する自作ゲートは 3 ランタイムのどれにも配っていない。**自分で書いた hook として Claude Code に配っているのは上表の herdr 連携 1 本だけである。Codex は移植すべきものが無く、OpenCode はそもそもシェル hooks を持たない (根拠は `agents/bindings/opencode/AGENTS.md`「hooks は OpenCode では動かない」節)。
+- **取り込み元**: `minorun365/claude-code-japanese-guard` の `hooks/japanese-guard.py` を無改変で置く。取り込んだコミットとライセンス (Apache-2.0。NOTICE を含む) は `agents/hooks/LICENSE-japanese-guard` にある。上流の新しい版は、中身を読んでから置き換え、同ファイルのコミットを書き換える。閾値はファイルを改変せず、環境変数で変える
+- **python3 が要る**: dotfiles は python3 を入れない。mac は `/usr/bin/python3` を、Linux はディストリの python3 を使う。python3 が無い環境では Stop のたびに hook が失敗する。失敗しても応答は止まらない
+- **`claude -p` でも効く**: 人が読まない出力を作るスクリプトでは `JAPANESE_GUARD_DISABLE=1` を渡す。`GHQ_ROOT` を子プロセスに渡さないスクリプト (`utility-harness-measure` の `measure.py` など) でも、パスは `$HOME/dev` に解決するので hook は動く
+- **Codex と OpenCode には配らない**: Claude Code の会話の記録 (transcript) と、Stop hook の入力 `last_assistant_message` の形式を読むスクリプトだからである
 
-**プラグイン由来の hook はこれとは別にある。** compact-plus が Claude Code に 6 件 (1.0.4 の場合。UserPromptSubmit 2 / PreCompact 2 / PostCompact 1 / SessionStart 1)、Codex に 7 件 (1.3.2 の場合。SessionStart が 2 件になる) を登録する (Claude 側は `agents/bindings/claude/settings.json` の `enabledPlugins`、Codex 側は `codex.nix` の activation が入れる)。どちらもコンパクション補助で deny するゲートではないが、「hook が 1 件も無い」わけではない。
+`~/.claude/hooks` の symlink は herdr 連携のためだけにある。日本語ガードはこの symlink を経由しない。ディレクトリごと消すと herdr の SessionStart が絶対パスで参照できなくなる。
+
+**自作の deny するゲートは 3 ランタイムのどれにも配っていない。** Claude Code に配る hook は上表の 2 本で、Codex と OpenCode には 1 本も配っていない。Codex には移植すべき自作の hook が無く、OpenCode はそもそもシェル hooks を持たない (根拠は `agents/bindings/opencode/AGENTS.md`「hooks は OpenCode では動かない」節)。
+
+**プラグイン由来の hook はこれとは別にある。** compact-plus が Claude Code に 6 件 (1.0.4 の場合。UserPromptSubmit 2 / PreCompact 2 / PostCompact 1 / SessionStart 1)、Codex に 7 件 (1.3.2 の場合。SessionStart が 2 件になる) を登録する (Claude 側は `agents/bindings/claude/settings.json` の `enabledPlugins`、Codex 側は `codex.nix` の activation が入れる)。どちらもコンパクション補助で、応答を止めるゲートではない。
 
 hook を追加したくなったときの置き場は次のとおり。
 
@@ -565,7 +573,7 @@ hook を追加したくなったときの置き場は次のとおり。
 | Codex | `agents/bindings/codex/config.toml`。レイヤーごとの発火差は `agents/bindings/codex/AGENTS.md` の「hooks を追加するときの置き場」節にある |
 | OpenCode | **置けない**。シェル hooks を持たず、JS プラグイン API はコマンドに stdin を渡さず stdout も解釈しないので deny するゲートにならない |
 
-`settings.json` の `hooks` に登録しているのは上表の herdr 連携 1 件だけである。`settings.json` は正本への symlink なので、外部ツールが `~/.claude/settings.json` へ hook を書き込むと、その変更は dotfiles の git 作業ツリーに差分として現れる。見覚えのない登録が増えていたら、commit する前に書き込んだツールを特定して残すかを決める。
+`settings.json` の `hooks` に登録しているのは上表の 2 本だけで、件数は herdr 連携の 1 件と日本語ガードの 2 件 (Stop と PreToolUse) である。`settings.json` は正本への symlink なので、外部ツールが `~/.claude/settings.json` へ hook を書き込むと、その変更は dotfiles の git 作業ツリーに差分として現れる。見覚えのない登録が増えていたら、commit する前に書き込んだツールを特定して残すかを決める。
 
 #### 機械ゲートを置いていない規律
 
