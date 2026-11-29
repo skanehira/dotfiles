@@ -16,7 +16,7 @@ setup() {
   mkdir -p "$PS_FAKE_DIR"
   PATH="$T/bin:$PATH"
   export PATH
-  unset CLAUDE_PID CLAUDE_CODE_SESSION_ID
+  unset CLAUDE_PID CLAUDE_CODE_SESSION_ID AGENT_PROCESS_FROM
   git init -q --bare -b main "$T/origin.git"
   REPO="$T/repo"
   git init -q -b main "$REPO"
@@ -52,11 +52,11 @@ control_branch() {
 control_lines() { printf '%s\n' 'DELETED: ブランチ issue-9' 'DELETED: origin/issue-9'; }
 
 live_process() {
-  echo claude >"$PS_FAKE_DIR/$1"
+  echo "${2:-claude}" >"$PS_FAKE_DIR/$1"
 }
 
 feat_spec_owner() {
-  echo "$2" >"$(git -C "$1" rev-parse --absolute-git-dir)/dev-feat-spec-owner"
+  printf '%s\t%s\n' "$2" "${3:-claude}" >"$(git -C "$1" rev-parse --absolute-git-dir)/dev-feat-spec-owner"
 }
 
 run_in() {
@@ -229,11 +229,14 @@ test_feat_spec_worktree_is_removed_only_when_owner_is_gone() {
   setup
   g worktree add -q --detach "$WTS/dev-feat-spec-1" main
   g worktree add -q --detach "$WTS/dev-feat-spec-2" main
-  feat_spec_owner "$WTS/dev-feat-spec-1" 111
-  feat_spec_owner "$WTS/dev-feat-spec-2" 222
-  live_process 222
+  g worktree add -q --detach "$WTS/dev-feat-spec-3" main
+  feat_spec_owner "$WTS/dev-feat-spec-1" 111 codex
+  feat_spec_owner "$WTS/dev-feat-spec-2" 222 codex
+  feat_spec_owner "$WTS/dev-feat-spec-3" 444 codex
+  live_process 222 codex
+  live_process 444 zsh
   run
-  printf '%s\n' "REMOVED: worktree $WTS/dev-feat-spec-1" >"$T/exp.txt"
+  printf '%s\n' "REMOVED: worktree $WTS/dev-feat-spec-1" "REMOVED: worktree $WTS/dev-feat-spec-3" >"$T/exp.txt"
   assert_file_eq "$T/exp.txt" "$T/out.txt"
   assert_eq yes "$(has_dir "$WTS/dev-feat-spec-2")"
 }
@@ -307,10 +310,12 @@ test_worktrees_outside_targets_are_untouched() {
 test_feat_spec_worktree_of_own_session_is_removed() {
   setup
   g worktree add -q --detach "$WTS/dev-feat-spec-1" main
-  feat_spec_owner "$WTS/dev-feat-spec-1" 333
-  live_process 333
-  CLAUDE_PID=333
-  export CLAUDE_PID
+  feat_spec_owner "$WTS/dev-feat-spec-1" 333 codex
+  live_process 333 codex
+  live_process 600 zsh
+  echo 333 >"$PS_FAKE_DIR/600.ppid"
+  AGENT_PROCESS_FROM=600
+  export AGENT_PROCESS_FROM
   run
   printf '%s\n' "REMOVED: worktree $WTS/dev-feat-spec-1" >"$T/exp.txt"
   assert_file_eq "$T/exp.txt" "$T/out.txt"
@@ -321,6 +326,17 @@ test_feat_spec_worktree_without_owner_is_kept() {
   g worktree add -q --detach "$WTS/dev-feat-spec-1" main
   run
   printf '%s\n' "KEPT: worktree $WTS/dev-feat-spec-1 (作ったセッションが分からない)" >"$T/exp.txt"
+  assert_file_eq "$T/exp.txt" "$T/out.txt"
+  assert_eq yes "$(has_dir "$WTS/dev-feat-spec-1")"
+}
+
+test_feat_spec_worktree_is_kept_when_ps_is_denied() {
+  setup
+  g worktree add -q --detach "$WTS/dev-feat-spec-1" main
+  feat_spec_owner "$WTS/dev-feat-spec-1" 111 codex
+  touch "$PS_FAKE_DIR/deny"
+  run
+  printf '%s\n' "KEPT: worktree $WTS/dev-feat-spec-1 (作ったセッションが動いているかを確かめられない)" >"$T/exp.txt"
   assert_file_eq "$T/exp.txt" "$T/out.txt"
   assert_eq yes "$(has_dir "$WTS/dev-feat-spec-1")"
 }

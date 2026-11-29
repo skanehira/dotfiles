@@ -17,7 +17,8 @@
 #   issue-<番号> の worktree: merge 済みのブランチを checkout していて、HEAD が PR の HEAD と同じで、
 #     未コミットの変更も追跡していないファイルも無い (--force を使わない)
 #   dev-feat-spec-<時刻> の worktree: 作ったセッション (worktree の git ディレクトリの dev-feat-spec-owner に
-#     書いた pid) が、動いていないか、実行したセッション (CLAUDE_PID) 自身である。印の無い worktree は消さない。
+#     mark-owner.sh が書いた pid と名前) が、動いていないか、実行したセッション自身である。印の無い worktree と、
+#     ps を実行できず動いているかを確かめられない worktree は消さない。
 #     未コミットの変更も追跡していないファイルも無く、HEAD が merge 済みの PR の HEAD か、
 #     origin のどれかのブランチから辿れる
 #   動いている別の Claude Code のセッションが担当の印 (claims.sh) を持つ issue-<番号> は、どれも触らない
@@ -52,6 +53,7 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner </dev/null) || die 1 
 OWNER=${REPO%%/*}
 git -C "$REPO_DIR" worktree prune
 git -C "$REPO_DIR" fetch -q --prune origin || die 1 "origin を fetch できない"
+SELF_PID=$(agent_process | cut -f 1)
 
 target_number() {
   n=${1#design/}
@@ -115,14 +117,25 @@ while IFS=$TAB read -r path head branch <&3; do
       merged_heads "$branch" >/dev/null || continue
       ;;
     dev-feat-spec-*)
-      owner=$(cat "$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)/dev-feat-spec-owner" 2>/dev/null) || owner=""
-      case $owner in
-        '' | *[!0-9]*)
+      owner=""
+      owner_name=""
+      IFS=$TAB read -r owner owner_name <"$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)/dev-feat-spec-owner" 2>/dev/null
+      case $owner:$owner_name in
+        [0-9]*:claude | [0-9]*:codex | [0-9]*:opencode) ;;
+        *)
           echo "KEPT: worktree $path (作ったセッションが分からない)"
           continue
           ;;
       esac
-      [ "$owner" != "${CLAUDE_PID:-}" ] && claim_alive "$owner" && continue
+      if [ "$owner" != "$SELF_PID" ]; then
+        case $(process_state "$owner" "$owner_name") in
+          alive) continue ;;
+          unknown)
+            echo "KEPT: worktree $path (作ったセッションが動いているかを確かめられない)"
+            continue
+            ;;
+        esac
+      fi
       ;;
     *) continue ;;
   esac

@@ -345,9 +345,12 @@
 - [決定] 消すブランチは、merge 済みの PR があり、open の PR が無く、先頭が PR の HEAD と同じものだけにする — squash merge のブランチはデフォルトブランチから辿れず、PR の HEAD と比べないと PR に無いコミットを消しうるため
 - [決定] merge されずに close された PR のブランチは残す — 人が PR を開き直すことがあるため
 - [決定] 未コミットの変更か追跡していないファイルのある worktree は、`--force` で消さずに `KEPT:` の行で知らせる — merge の後に残ったファイルが、テストの出力なのか書き忘れたファイルなのかを、スクリプトは区別できないため
-- [決定] `dev-feat-spec-<時刻>` の worktree は、`dev-feat-spec-owner` に書いた pid の セッションが動いている間は消さない — 作った直後は変更が無く push 済みに見えるため。動いているかは担当の印 (`dev-impl-claims`) と同じ判定で見る
+- [決定] `dev-feat-spec-<時刻>` の worktree は、`dev-feat-spec-owner` に書いたエージェントが動いている間は消さない — 作った直後は変更が無く push 済みに見えるため
+- [決定] 印には、親のプロセスを辿って最初に見つかった `claude`・`codex`・`opencode` の pid と名前を書く — Codex で使い終わった worktree も掃除するため (2026-11-29、ユーザーの指示)
+- [事実] Claude Code と Codex は、ツールの呼び出しごとにシェルを起動する。シェルの親は、呼び出しをまたいで同じエージェントのプロセスである
+- [棄却] `CLAUDE_PID` だけで印を書く — Codex と OpenCode はこの変数を渡さず、使い終わった worktree が残り続けるため
 - [棄却] ファイルの更新時刻で動いているかを判定する — 止まる直前まで書かれた worktree も新しく見えるため (上の「中断した run の引き継ぎ」と同じ理由)
 - [決定] `/dev-feat-spec` の作業用のディレクトリは、worktree と同じときに消す。`/dev-impl` の SCRATCH は消さない — 前者の下書きと画像は issue と PR に反映済みで、次の起動は使わない。後者の review JSON は、収束の判定を飛ばしていないかを後から数え直す材料のため
-- [決定] 印の無い `dev-feat-spec-<時刻>` の worktree は消さず、`KEPT:` で知らせる — Claude Code の外 (Codex など) では pid を書けず、動いているセッションのものと区別できないため
+- [決定] 印の無い worktree と、`ps` を実行できない (sandbox) ときの worktree は消さず、`KEPT:` で知らせる — 動いているセッションのものと区別できないため
 - [棄却] Claude Code の外では同時に動かさないと SKILL.md に書くだけにする — 守られなければ、動いているセッションの worktree を消すため
 - [決定] origin のブランチは `--force-with-lease` で、比べた先頭のままのときだけ消す — fetch の後に push されたコミットを、確かめずに消さないため

@@ -750,7 +750,7 @@ cd "$REPO_DIR" && sh ~/.claude/skills/dev-impl/scripts/cleanup.sh
 
    - **merge 済みの PR のブランチだけを消す**: 対象は `issue-<N>` と `design/issue-<N>` で、同じ持ち主のリポジトリからの merge 済みの PR があり、open の PR が無いものに限る。merge されずに close された PR のブランチは残す (人が開き直すことがある)
    - **PR に無いコミットを失わない**: 手元と origin のブランチは、先頭のコミットが merge 済みの PR の HEAD と同じときだけ消す。squash merge したブランチはデフォルトブランチから辿れないので、`git branch -d` の判定は使えない
-   - **作業中のものに触れない**: worktree は `.claude/worktrees/` の下の `issue-<N>` と `dev-feat-spec-<時刻>` だけを見る。未コミットの変更か追跡していないファイルがあれば消さない (`--force` を使わない)。実行した場所の作業ツリーと、そこで checkout しているブランチも消さない。動いている別のセッションが担当の印を持つ issue は、merge 済みでも触らない。`dev-feat-spec-<時刻>` の worktree は、作ったセッション (`dev-feat-spec-owner` の pid) が別のセッションとして動いていれば触らない。印の無い worktree は、動いているかを判定できないので消さない
+   - **作業中のものに触れない**: worktree は `.claude/worktrees/` の下の `issue-<N>` と `dev-feat-spec-<時刻>` だけを見る。未コミットの変更か追跡していないファイルがあれば消さない (`--force` を使わない)。実行した場所の作業ツリーと、そこで checkout しているブランチも消さない。動いている別のセッションが担当の印を持つ issue は、merge 済みでも触らない。`dev-feat-spec-<時刻>` の worktree は、作ったセッション (`mark-owner.sh` が書いた `dev-feat-spec-owner` のエージェントの pid) が別のセッションとして動いていれば触らない。印の無い worktree と、`ps` を実行できず動いているかを確かめられない worktree は消さない
    - **origin のブランチも消す**: `gh pr merge --delete-branch` が消し損ねた `issue-<N>` と、人が merge した設計 PR の `design/issue-<N>` が残るためである。比べた後に push されたコミットを消さないよう、`--force-with-lease` で比べた先頭のままのときだけ消す
 
    出力の `REMOVED:` と `DELETED:` の行は消したもの、`KEPT:` の行は消す候補なのに消さなかったもの (と理由) である。候補は、merge 済みのブランチとその worktree と、動いているセッションのものでない `dev-feat-spec-<時刻>` の worktree である。`KEPT:` の行は最終報告の「消せなかったブランチ・worktree」に載せる。終了コードが 0 でなければ、標準エラーを同じ欄に書く。

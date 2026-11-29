@@ -8,9 +8,38 @@ claims_dir() {
 # 印の pid のプロセスが動いていて、Claude Code のものか。実行ファイル名 (comm) の先頭の語で見る。
 # コマンドライン全体で見ないのは、Claude Code が起動したシェルもコマンドラインに ~/.claude/ を含むため
 claim_alive() {
-  comm=$(ps -p "$1" -o comm= 2>/dev/null) || return 1
+  [ "$(process_state "$1" claude)" = alive ]
+}
+
+process_state() {
+  comm=$(ps -p "$1" -o comm= 2>/dev/null)
+  case $? in
+    0) ;;
+    1) echo dead && return 0 ;;
+    *) echo unknown && return 0 ;;
+  esac
   comm=${comm%% *}
-  [ "${comm##*/}" = claude ]
+  if [ "${comm##*/}" = "$2" ]; then echo alive; else echo dead; fi
+}
+
+# エージェントはツールの呼び出しごとにシェルを起動するので、シェルより上の最初のエージェントがセッションのプロセスになる
+agent_process() {
+  ap=${AGENT_PROCESS_FROM:-$$}
+  ai=0
+  while [ "$ai" -lt 32 ]; do
+    comm=$(ps -p "$ap" -o comm= 2>/dev/null) || return 1
+    comm=${comm%% *}
+    case ${comm##*/} in
+      claude | codex | opencode)
+        printf '%s\t%s\n' "$ap" "${comm##*/}"
+        return 0
+        ;;
+    esac
+    ap=$(ps -p "$ap" -o ppid= 2>/dev/null | tr -d ' ')
+    case $ap in '' | 0 | 1 | *[!0-9]*) return 1 ;; esac
+    ai=$((ai + 1))
+  done
+  return 1
 }
 
 # 印のファイルを読み、CLAIM_PID と CLAIM_SID に入れる。読めない・pid が数でなければ失敗
