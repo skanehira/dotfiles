@@ -740,7 +740,9 @@ done
    - この run で作った issue を、severity (followup → medium) ごとに番号とタイトルで最終報告の先頭に出す。0 件なら出さない
    - 直した指摘と issue にした指摘を「早見表にあった種類か」で分ける。早見表 (`dev-impl-implementer.md`「実装後のセルフチェック」) に無かった種類は、次回の早見表に足す候補として最終報告に列挙する (表に足すかは人間が決める)
    - `docs/pending-review/` が残っているリポジトリでは、ファイル数とパスだけを最終報告に 1 行で出す。中身は読まず、ファイルも足さない
-3. **後片付け**: 手順 2 の後に、`$REPO_DIR` で次を実行する。この run と前の run が残した worktree とブランチのうち、作業の終わったものを消す:
+3. **後片付け**: 手順 2 の後に、まずこの run が起動したバックグラウンドのタスクを確かめる。対象は、Bash の `run_in_background` で起動したコマンド、Monitor、裏で動かしているサブエージェントで、implementer などの subagent が起動したものも含む。結果を待つ必要の無いタスク (開発サーバー、watch のコマンド、終わった作業の Monitor) が残っていれば止める (Claude Code では TaskStop)。止められなかったタスクは、最終報告の「消せなかったブランチ・worktree・バックグラウンドのタスク」の欄に載せる。ランタイムにバックグラウンドのタスクの仕組みが無ければ飛ばす。
+   止めるのは次の 2 つを防ぐためである。1 つは、下の `cleanup.sh` が worktree を消したあとも、その中で起動した開発サーバーが動き続けることである。もう 1 つは、AI を動かすアプリがバックグラウンドのタスクの数で AI が結果を待っているかを判定する場合に、残ったタスクのせいで、報告が無いときの催促が遅れることである。
+   続けて、`$REPO_DIR` で次を実行する。この run と前の run が残した worktree とブランチのうち、作業の終わったものを消す:
 
 ```bash
 cd "$REPO_DIR" && sh ~/.claude/skills/dev-impl/scripts/cleanup.sh
@@ -753,13 +755,13 @@ cd "$REPO_DIR" && sh ~/.claude/skills/dev-impl/scripts/cleanup.sh
    - **作業中のものに触れない**: worktree は `.claude/worktrees/` の下の `issue-<N>` と `dev-feat-spec-<時刻>` だけを見る。未コミットの変更か追跡していないファイルがあれば消さない (`--force` を使わない)。実行した場所の作業ツリーと、そこで checkout しているブランチも消さない。動いている別のセッションが担当の印を持つ issue は、merge 済みでも触らない。`dev-feat-spec-<時刻>` の worktree は、作ったセッション (`mark-owner.sh` が書いた `dev-feat-spec-owner` のエージェントの pid) が別のセッションとして動いていれば触らない。印の無い worktree と、`ps` を実行できず動いているかを確かめられない worktree は消さない
    - **origin のブランチも消す**: `gh pr merge --delete-branch` が消し損ねた `issue-<N>` と、人が merge した設計 PR の `design/issue-<N>` が残るためである。比べた後に push されたコミットを消さないよう、`--force-with-lease` で比べた先頭のままのときだけ消す
 
-   出力の `REMOVED:` と `DELETED:` の行は消したもの、`KEPT:` の行は消す候補なのに消さなかったもの (と理由) である。候補は、merge 済みのブランチとその worktree と、動いているセッションのものでない `dev-feat-spec-<時刻>` の worktree である。`KEPT:` の行は最終報告の「消せなかったブランチ・worktree」に載せる。終了コードが 0 でなければ、標準エラーを同じ欄に書く。
+   出力の `REMOVED:` と `DELETED:` の行は消したもの、`KEPT:` の行は消す候補なのに消さなかったもの (と理由) である。候補は、merge 済みのブランチとその worktree と、動いているセッションのものでない `dev-feat-spec-<時刻>` の worktree である。`KEPT:` の行は最終報告の「消せなかったブランチ・worktree・バックグラウンドのタスク」に載せる。終了コードが 0 でなければ、標準エラーを同じ欄に書く。
 4. 最終報告 (会話で 1 回だけ。run レポート文書は作らない):
    - 実装した issue と PR の一覧
    - 着手できなかった issue を理由ごとに: 塞いでいる open の依存先 (番号とラベル。ラベルは `gh issue view <番号> --json labels` で引く)、依存の循環 (`cycle`)、どこにも無い依存先 (`unknown`)、読めない依存の行 (`badline`)、対象にならない番号 (`#<番号> は対象にならない`)、別のセッションが担当中 (`claimed`。セッション ID も書く)
    - close した親 (tracking) issue と、open のまま残した親 (子が残っている / 子ゼロ / 判定不能の別に)
    - 2.5 で親 close を判定できなかった子 issue の番号 (親に紐付いていない 404 の子と、API 失敗の子を分けて)
-   - 消せなかったブランチ・worktree (手順 3 の `KEPT:` の行。`merge-pr.sh` の `BRANCH:` の行で残ったものも、ここに出る) と、merge の後の処理に失敗した issue (終了コード 15 の 2 回目の `ISSUE:`・`LABEL:` の行)
+   - 消せなかったブランチ・worktree・バックグラウンドのタスク (手順 3 の `KEPT:` の行と、止められなかったタスク。`merge-pr.sh` の `BRANCH:` の行で残ったものも、ここに出る) と、merge の後の処理に失敗した issue (終了コード 15 の 2 回目の `ISSUE:`・`LABEL:` の行)
    - close しなかった、dev-spec の形でないタイトルの `tracking` の親 (手順 1)
    - issue にできなかった指摘 (2.5)
    - `needs-human` で駐車した issue と、人間がすべき決定。報告を読む時点のユーザーは issue の中身を覚えていない前提で、issue ごとに `~/.claude/guidelines/core/collaboration.md`「質問・提案の形式」に従って書く。どの件の話かは issue の番号とタイトルで示す
