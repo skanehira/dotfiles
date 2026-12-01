@@ -155,6 +155,7 @@
         ui-ux-pro-max@ui-ux-pro-max-skill \
         compact-plus@compact-plus \
         archify@misty-lantern \
+        bank-ledger-transcribe@misty-lantern \
         slide-plugin@slide-plugin
       do
         run codex plugin add "$plugin" \

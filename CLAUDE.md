@@ -162,7 +162,7 @@ aarch64 検証は `--platform linux/arm64` + flake target を `.#skanehira-aarch
   - `AGENTS.md` — Codex のグローバル指示。`~/.codex/AGENTS.md` へ symlink され、共通の正本 (`~/.claude/CLAUDE.md`) を読む指示と Claude 綴りの読み替え表を持つ
   - `~/.codex/config.toml` (user レイヤー) は dotfiles で管理しない。Codex 自身が書き込む可変状態で、書かれるものの例は `[projects.*]` trust / `/model` の選択 (`model` / `model_reasoning_effort`) / `notify` / `[plugins.*]` / `[marketplaces.*]` / `[hooks.state]` である。ここにあるキーは system レイヤー (`/etc/codex/config.toml`) の同名キーより優先され続ける。`[mcp_servers.*]` は両レイヤーに現れる。全マシン共通のサーバ (context7 / chrome-devtools) は `config.toml` で配り、マシン固有のものは Codex が user レイヤーに書く
   - `/etc/codex/config.toml` の確認: `readlink -f /etc/codex/config.toml` が dotfiles の `agents/bindings/codex/config.toml` に解決すること
-  - **プラグインだけは宣言的に管理できない。** `config.toml` に `[marketplaces.*]` を書くと空ディレクトリを見に行って失敗し、`[plugins.*]` を書いても `not installed` のまま。`codex.nix` の activation が `codex plugin marketplace add` と `codex plugin add` を冪等に流す。Claude 形式の `.claude-plugin/marketplace.json` をそのまま読むので、リポジトリ側に Codex 用のマニフェストは要らない。対象は Claude 側にも入れている 6 本で、`agents/bindings/claude/settings.json` の `enabledPlugins` は 23 件を宣言し有効 (`true`) は 20 本なので、Codex へ配るのはその部分集合になる
+  - **プラグインだけは宣言的に管理できない。** `config.toml` に `[marketplaces.*]` を書くと空ディレクトリを見に行って失敗し、`[plugins.*]` を書いても `not installed` のまま。`codex.nix` の activation が `codex plugin marketplace add` と `codex plugin add` を冪等に流す。Claude 形式の `.claude-plugin/marketplace.json` をそのまま読むので、リポジトリ側に Codex 用のマニフェストは要らない。対象は Claude 側にも入れている 7 本で、`agents/bindings/claude/settings.json` の `enabledPlugins` は 23 件を宣言し有効 (`true`) は 20 本なので、Codex へ配るのはその部分集合になる
 
     | `codex plugin add` に渡す名前 | marketplace の入手元 |
     | --- | --- |
@@ -171,13 +171,14 @@ aarch64 検証は `--platform linux/arm64` + flake target を `.#skanehira-aarch
     | `ui-ux-pro-max@ui-ux-pro-max-skill` | `nextlevelbuilder/ui-ux-pro-max-skill` |
     | `compact-plus@compact-plus` | `u-ichi/compact-plus` |
     | `archify@misty-lantern` | **ローカル** `~/dev/github.com/skanehira/misty-lantern` |
+    | `bank-ledger-transcribe@misty-lantern` | **ローカル** `~/dev/github.com/skanehira/misty-lantern` |
     | `slide-plugin@slide-plugin` | **ローカル** `~/dev/github.com/skanehira/slide-plugin` |
 
-    下 2 本はローカル clone が前提で、clone のあるマシンでしか入らない。clone が無いマシンでは、`codex.nix` は marketplace の登録を黙って飛ばす (`[ -d "$repo_path" ] || continue`)。続く `codex plugin add` は登録の無い marketplace を指すので失敗し、`codex plugin add … に失敗した` の警告を出す。activation の PATH は、HM が nix の基本ツールだけに絞る。そのため `installCodexPlugins` は、サブシェルの中で `home.path` の bin と Homebrew の bin を足してから `codex` を呼ぶ。**失敗しても activation は警告のみで止まらない**ので、`drs` / `hms` が通っても入ったとは限らない。次のコマンドで 6 本の状態を確かめる (`codex plugin list` の出力は 1 MB を超え、全体を目で探すのは無理がある)。落ちていたら `codex plugin marketplace add <入手元>` → `codex plugin add <名前>` の順で手で流す
+    下 3 本はローカル clone が前提で、clone のあるマシンでしか入らない。clone が無いマシンでは、`codex.nix` は marketplace の登録を黙って飛ばす (`[ -d "$repo_path" ] || continue`)。続く `codex plugin add` は登録の無い marketplace を指すので失敗し、`codex plugin add … に失敗した` の警告を出す。activation の PATH は、HM が nix の基本ツールだけに絞る。そのため `installCodexPlugins` は、サブシェルの中で `home.path` の bin と Homebrew の bin を足してから `codex` を呼ぶ。**失敗しても activation は警告のみで止まらない**ので、`drs` / `hms` が通っても入ったとは限らない。次のコマンドで 7 本の状態を確かめる (`codex plugin list` の出力は 1 MB を超え、全体を目で探すのは無理がある)。落ちていたら `codex plugin marketplace add <入手元>` → `codex plugin add <名前>` の順で手で流す
 
     ```bash
-    codex plugin list | rg '^(document-skills@anthropic-agent-skills|frontend-design@claude-plugins-official|ui-ux-pro-max@ui-ux-pro-max-skill|compact-plus@compact-plus|archify@misty-lantern|slide-plugin@slide-plugin) '
-    # 6 行が出て、名前の次の状態の列がすべて installed, enabled なら合格
+    codex plugin list | rg '^(document-skills@anthropic-agent-skills|frontend-design@claude-plugins-official|ui-ux-pro-max@ui-ux-pro-max-skill|compact-plus@compact-plus|archify@misty-lantern|bank-ledger-transcribe@misty-lantern|slide-plugin@slide-plugin) '
+    # 7 行が出て、名前の次の状態の列がすべて installed, enabled なら合格
     ```
 - **agents/bindings/opencode/** — OpenCode (V2) 固有の設定 (ハーネス本体は `agents/` 直下)。**OpenCode は DGX Spark 専用**である。ラッパー無しの素の `opencode` が Tailscale 経由で Spark に繋がり、配信中のモデルを既定に選ぶ。**自宅でも Tailscale へのサインインが前提**になる。mac は Tailscale のアプリを `nix/modules/darwin/homebrew.nix` の cask (`tailscale-app`) で入れるが、サインインは手作業である。Linux / Android の Tailscale は dotfiles の管理外である。繋がらないときは `agents/guidelines/infra/dgx-spark.md`「障害時」節の「OpenCode が Spark に繋がらない」の行を見る
   - `AGENTS.md` — OpenCode のグローバル指示。`~/.config/opencode/AGENTS.md` へ symlink され、共通の正本 (`~/.claude/CLAUDE.md`) を Read する指示と Claude 綴りの読み替え表を持つ。**OpenCode が自動で読むグローバル指示はこのファイルだけ**なので、Read 指示は飾りではない (→「配布先」節)
@@ -647,7 +648,7 @@ done   # 2 行とも OK であること。NG の diff は < が生成されて�
 
 # 3. 除外とバージョン
 ls ~/.agents/skills | grep -cE '^(utility-session-profile|synced)$' || :   # 0 (Codex への配布から除外)
-# codex のプラグインは下の「プラグインは別枠」の手順で 6 本だけ確かめる (codex plugin list の全体は 1 MB を超える)
+# codex のプラグインは下の「プラグインは別枠」の手順で 7 本だけ確かめる (codex plugin list の全体は 1 MB を超える)
 opencode --version                                # opencode v2.0.22 (nix/pkgs/opencode.nix の version)。CLI の版しか見ないので、常駐サービスの版は Directory Structure の `agents/bindings/opencode/` 項の ps と readlink の比較で確かめる
 ```
 
@@ -690,7 +691,7 @@ opencode --version                                # opencode v2.0.22 (nix/pkgs/o
 | Nix のプロファイル・OS 別の import | `nix/flake.nix` / `home-darwin.nix` / `home-linux.nix` / `home-android.nix` | 各 output の system と module の import 一覧を読む |
 | ハーネスの symlink と subagent の生成 | `nix/modules/home/claude.nix` / `codex.nix` / `opencode.nix`、`agents/scripts/sync-subagents.ts` | 「配布の確認」のコマンドで symlink の解決先と生成物を確認する。変換結果は正本の本文と生成物の本文を照合する |
 | スキル・subagent の本数と配布除外 | `agents/skills/` / `agents/subagents/`、`codex.nix` の `claude_only_skills` | 下のコードブロックで git 管理分を数え、「スキルの配布先の限定」と実際の配布先を照合する |
-| Claude のプラグイン・hook の件数 | `agents/bindings/claude/settings.json` | 下のコードブロックで件数だけを出す。プラグインの実際の導入状態は設定上の有効件数と分け、Codex 側は専用の 6 本を確認する既載のコマンドを使う |
+| Claude のプラグイン・hook の件数 | `agents/bindings/claude/settings.json` | 下のコードブロックで件数だけを出す。プラグインの実際の導入状態は設定上の有効件数と分け、Codex 側は専用の 7 本を確認する既載のコマンドを使う |
 | Nix の CI と agent 関連の手動テスト | `.github/workflows/nix-check.yml`、`agents/scripts/` と `agents/bindings/opencode/` のテスト | CI の対象パスと実行コマンドを読む。agent 関連は「subagent の書式変換」の `deno test` を手で実行する |
 | subagent のモデル指定・継承とゲートの有無 | `agents/scripts/subagent-format.ts`、`agents/bindings/codex/config.toml`、各 binding の `AGENTS.md`、各スキル・ルール | 生成するキーとランタイム側の設定を確認する。検出手段の有無は「機械ゲートを置いていない規律」と規定元を照合し、ログから未確認の順序を実施済みとしない |
 | sudo の認証方式 | `nix/modules/darwin/system.nix`、`/etc/pam.d/sudo_local`、導入済みの `man sudo` | Touch ID / reattach の設定と `-n` の説明を読む。資格情報キャッシュの有無で挙動が変わるため、非対話指定を認証全体の無効化と解釈しない |
