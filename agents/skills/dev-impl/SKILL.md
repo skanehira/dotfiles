@@ -296,16 +296,15 @@ evidence_dir: <SCRATCH>/evidence-<N>
 - `self_review.basic_checks` の 4 つ (`new_behavior` / `removed_behavior` / `touched_specs` / `new_branches`) がすべて空でない。`self_review.change_types` が空でない
 - `self_review.change_types` に「その他」がある場合、`self_review.other` の各項目に `summary` / `axes` (`spec` / `layer` / `artifact`) / `answers` (4 問い) が埋まっている
 - `sh ~/.claude/skills/dev-impl/scripts/added-comments.sh "$WORK_DIR" "$BASE_SHA"` を親が実行し、出力の `<パス>:<行番号>` が `self_review.comments.kept` の `at` と過不足なく一致する。終了コードが 0 でなければ照合できないので、原因を直して実行し直す
-- `sh ~/.claude/skills/dev-impl/scripts/cross-product.sh "$WORK_DIR" "$BASE_SHA"` を親が実行し、終了コードが 0 である。1 なら、出力の `<パス>:<行番号>` が、理由のコメントの無い掛け合わせのテストである (`~/.claude/guidelines/core/testing.md`「テストの数を決める」)。2 なら原因を直して実行し直す
 - `evidence.manifest_path` の `manifest.json` があり、その `captured_mode` が今回起動した `mode` と一致し、`screens[].file` と `api[].file` の全パスが実在する (`ls` で確かめる)。実在しないパスを 2.4 手順 3 に渡すと添付が失敗し、本文にローカルのパスが残る。画面と API が両方とも空なら `note` に理由が書かれていること
 - UI に触れる issue でプロジェクトが視覚テストを持つ場合は、加えて `ui_evidence.screenshots` が空でないこと (implementer が自分で画像を見た記録)。親は画像を開かない。差分で追加・更新された基準画像は、2.3 の review-impl が検査項目 5 で開いて見る
 
 検収に落ちた報告の扱い:
 
-- **同じ `mode: implement` で 1 回だけ再起動する**。渡す内容に「前回の報告は `<満たさなかった項目>` で検収に落ちた。そこを満たしてから報告せよ」の行を足す。セルフチェックの記録が不足している場合は、`basic_checks` / `change_types` / `other` / `comments.kept` のどこが足りないか (コメントは一致しない行)を具体的に伝える。`cross-product.sh` で落ちた場合は、その出力をそのまま渡す
+- **同じ `mode: implement` で 1 回だけ再起動する**。渡す内容に「前回の報告は `<満たさなかった項目>` で検収に落ちた。そこを満たしてから報告せよ」の行を足す。セルフチェックの記録が不足している場合は、`basic_checks` / `change_types` / `other` / `comments.kept` のどこが足りないか (コメントは一致しない行)を具体的に伝える
 - `mode: fix` は使わない。`mode: fix` は `findings_path` の JSON の指摘を直す契約なので、findings を伴わない差し戻しでは修正対象が 0 件になる
 - **この再起動は 2.3 の周回に数えない**。実装の検収であって、レビュー指摘の修正ではないため
-- **2 回目の報告も検収に落ちたら 2.6 へ** (数えない代わりの停止条件)。ただし、2 回目に落ちた項目が `cross-product.sh` だけなら、駐車せずに done として 2.3 へ進む。残った掛け合わせは、review-impl の「重複したテスト」が `medium` で指摘し、修正の周回で直る。テストの重複は仕様に関わらないので、人の判断を待たない
+- **2 回目の報告も検収に落ちたら 2.6 へ** (数えない代わりの停止条件)
 
 分岐:
 
@@ -451,13 +450,13 @@ evidence_dir: <SCRATCH>/evidence-<N>
 
 修正の後の分岐は次のとおり。
 
-- 検収を通った `done` → r<k> に high (`adjudication` の付いたものを除く) があれば、r<k+1> を回す。high が無く medium だけなら、確認レビューは回さず 2.4 へ進む。2.4 手順 2 の全テストで確かめる。ただし、次のどちらかに当たれば r<k+1> を回す。1 つは、r<k> の `coverage.unscanned` が空でないときで、その範囲を見るためである。もう 1 つは、その fix が `base_sha` の時点にあったテストの行を消したときで、review-impl が「テストの弱体化」の 4 条件を確かめるためである。消したかは、fix<k> の報告を検収した直後に `<SCRATCH>/tree-<N>-fix<k>.txt` を記録して決める。`git -C "$WORK_DIR" diff "$(cat <SCRATCH>/tree-<N>-r<k>.txt)" "$(cat <SCRATCH>/tree-<N>-fix<k>.txt)" -- <テストのファイル>` の `-` の行のうち、`git -C "$WORK_DIR" show "$BASE_SHA":<パス>` に同じ行があるものが、`base_sha` の時点にあった行である
+- 検収を通った `done` → r<k> に high (`adjudication` の付いたものを除く) があれば、r<k+1> を回す。high が無く medium だけなら、確認レビューは回さず 2.4 へ進む。2.4 手順 2 の全テストで確かめる。ただし、次のどちらかに当たれば r<k+1> を回す。1 つは、r<k> の `coverage.unscanned` が空でないときで、その範囲を見るためである。もう 1 つは、その fix が `base_sha` の時点にあったテストの行を消したときで、review-impl が「テストの弱体化」の削除の確かめをするためである。消したかは、fix<k> の報告を検収した直後に `<SCRATCH>/tree-<N>-fix<k>.txt` を記録して決める。`git -C "$WORK_DIR" diff "$(cat <SCRATCH>/tree-<N>-r<k>.txt)" "$(cat <SCRATCH>/tree-<N>-fix<k>.txt)" -- <テストのファイル>` の `-` の行のうち、`git -C "$WORK_DIR" show "$BASE_SHA":<パス>` に同じ行があるものが、`base_sha` の時点にあった行である
 - `escalate` / `failed` → 2.6 へ
 - 検収落ち・subagent のエラー・report JSON が無い・パース不能 → 同じ `mode: fix` で 1 回だけ再起動する。渡す内容と `findings_path` は変えず、検収落ちのときは 2.2 と同じく満たさなかった項目の行を足す。**この再起動は周回に数えない**。再起動後も検収を通った `done` にならなければ 2.6 へ
 
 直す指摘が 0 件なら、`coverage.unscanned` が空のときは 2.4 へ進む。空でなければ、修正をせずに r<k+1> を回す (`fix_from_tree` と `fix_to_tree` は同じ tree になる)。
 
-**r5 の後は確認レビューを回さない。** r5 に high が残れば「収束の判定」の 3 で駐車する。high が無ければ、medium を直してから 2.4 へ進み、残った `coverage.unscanned` を 2.5 の完了コメントに書く。その fix5 が `base_sha` の時点にあったテストの行を消したとき (調べ方は上の「修正の後の分岐」と同じ) は、親が「親の裁定」と同じく `~/.claude/agents/review-impl.md`「テストの弱体化」の 4 条件を自分で当てる。1 つでも満たさなければ、消した行を基準時点に戻す。戻すと red になるなら 2.6 へ駐車する。
+**r5 の後は確認レビューを回さない。** r5 に high が残れば「収束の判定」の 3 で駐車する。high が無ければ、medium を直してから 2.4 へ進み、残った `coverage.unscanned` を 2.5 の完了コメントに書く。その fix5 が `base_sha` の時点にあったテストの行を消したとき (調べ方は上の「修正の後の分岐」と同じ) は、親が自分で確かめる。確かめ方は「親の裁定」と同じく、`~/.claude/agents/review-impl.md`「テストの弱体化」の弱体化に数えない削除に当たるかを見る。当たらなければ、消した行を基準時点に戻す。戻すと red になるなら 2.6 へ駐車する。
 
 #### 収束の判定
 
@@ -475,14 +474,11 @@ evidence_dir: <SCRATCH>/evidence-<N>
 
 #### 親の裁定
 
-**`category: test-weakening` の finding** は、ラウンドを問わず implementer に直させず親が裁定する。パラメータ化テストの行の削除は、`~/.claude/agents/review-impl.md`「テストの弱体化」の 4 条件を当て、すべて満たせば誤検出とする。弱体化が事実なら、該当テストを基準時点の強度に戻す修正だけを親が直接行う (最小差分。再レビューは不要で、2.4 の検証が確かめる。周回にも数えない)。誤検出なら根拠を review JSON に追記して次へ進む。**基準時点の強度に戻すとテストが red になる場合は裁定不能**で、実装が元の契約を満たしていないということなので 2.6 へ駐車する。implementer に渡すと `test_weakening_suspected` で escalate が返り、2.2 の分岐で 2.6 へ落ちて裁定を飛ばしてしまう。
+**`category: test-weakening` の finding** は、ラウンドを問わず implementer に直させず親が裁定する。削除は、`~/.claude/agents/review-impl.md`「テストの弱体化」の、弱体化に数えない削除の確かめを自分で行い、当たれば誤検出とする。弱体化が事実なら、該当テストを基準時点の強度に戻す修正だけを親が直接行う (最小差分。再レビューは不要で、2.4 の検証が確かめる。周回にも数えない)。誤検出なら根拠を review JSON に追記して次へ進む。**基準時点の強度に戻すとテストが red になる場合は裁定不能**で、実装が元の契約を満たしていないということなので 2.6 へ駐車する。implementer に渡すと `test_weakening_suspected` で escalate が返り、2.2 の分岐で 2.6 へ落ちて裁定を飛ばしてしまう。
 
-**high は、修正に渡す前に、親が誤検出かを確かめる。** 次の 2 つは、判断を挟まずに実行で確かめる。それ以外の high は、`evidence` が指摘の結論を支えていないときだけ実行で確かめる。
+**high は、修正に渡す前に、親が誤検出かを確かめる。** 実行の結果を根拠にしていない high は、`evidence` に書かれた主張を、そのとおりに実行して確かめる。それ以外の high は、`evidence` が指摘の結論を支えていないときだけ実行で確かめる。
 
-- リトマス試験 B (no-op に置き換えても通るか) を根拠にした空虚テストの high: 対象を no-op に置き換え (`~/.claude/scripts/mutate-check.ts --root "$WORK_DIR"`)、同じ対象を検査するテストのファイルをすべて流す。落ちれば、同じ対象の正の振る舞いを別のテストが固定しているので、誤検出である。指摘されたテスト 1 件だけで判定した `evidence` は、この確認を省く理由にならない
-- 実行の結果を根拠にしていない high: `evidence` に書かれた主張を、そのとおりに実行して確かめる
-
-どちらの場合も、次の 2 つを守る。
+確かめるときは、次の 2 つを守る。
 
 - 誤検出と裁定してよいのは、実行の結果が指摘の主張と食い違ったときだけである。読んだだけでは裁定しない
 - 裁定は誤検出かどうかだけを決め、severity を下げない。親には周回を減らしたい動機があるので、判断の余地を残さない
@@ -535,6 +531,8 @@ issue は、このコメントから作る (2.5 と Step 3)。駐車した issue
    コミットが手順 2 の検証より前に来るのは、検証対象を「積み終えた差分」に固定するためである。`~/.claude/guidelines/core/commit.md` のコミット条件 (全テスト green) は、implementer の `test_result` / `dod_result` が exit 0 であること (2.2 の検収で確認済み) を根拠に満たす。**手順 2 が red だった場合、このコミットは merge されない駐車ブランチ上の記録として扱う** (2.6 の WIP 退避と同じ例外)。
 
 2. **検証 (1 巡)**: 最後のコミットを積んだ後・push の前に、**プロジェクトのテストスイート全体 + lint + フォーマット検査 + issue の `## DoD` のコマンド**をまとめて 1 回実行し、すべて exit code 0 であることを確認する。**CI の有無に関わらずこのローカル検証を行う**。issue の DoD は CI に含まれないのでここでしか検証されず、red のまま push すると CI の実行を 1 回無駄にするためである。CI の結果は手順 4 の CI ゲートで merge の前に待つ。**実行は `$WORK_DIR` で行う** (並列実行では worktree の中。Haiku subagent に委譲する場合は `cd <WORK_DIR> && ...` の形でコマンドを渡さないと別の作業ツリーを検証することになる)。出力が巨大になると実行前に分かっているもの (E2E と、出力が数千行を超えると分かっているスイート) は実行だけ委譲し、pass/fail 件数と失敗の要点を受け取る (起動と渡す内容はモデル方針「Haiku への委譲」)。Bash ツールの上限 (600000 ms = 10 分) を超えうる検証は、委譲先でも同じ上限に当たるので、バックグラウンドで実行して終わりの通知を待ち、exit code で判定する。
+
+   **DoD のコマンドが、この差分で消したテストを名指ししているとき**は、そのコマンドが落ちても駐車しない。消したのが、review-impl「テストの弱体化」が弱体化に数えない削除であることを確かめたうえで、名指しを外したコマンド (同じファイルか同じ範囲の全体) を代わりに実行する。読み替えたコマンドと理由を、PR 本文の「検証」節と 2.5 の完了コメントに書く。新しく作る issue の DoD はテストを名指ししない (`~/.claude/skills/dev-spec/references/issue-template.md` の DoD の行)
 
    **同じコマンドを二度走らせない。** issue の `## DoD` に並ぶコマンドが `docs/design/DESIGN.md`「開発・検証コマンド」の全体テスト・lint と重複する場合は 1 回だけ実行する。**重複と見なすのは前後の空白を除いた文字列が完全一致するときだけ**で、包含関係 (`deno test src/export/` と `deno test`)・オプション違い・言い換えは重複と見なさず両方実行する (部分集合を「同じ」と読むと DoD の検証をしないまま green を宣言できる)。DESIGN.md が無い構成と、DESIGN.md はあるが「開発・検証コマンド」節が無い構成では、同一性を判定できないので重複排除せず両方実行する。
 

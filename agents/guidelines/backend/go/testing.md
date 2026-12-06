@@ -10,7 +10,7 @@
 
 ## テーブル駆動テスト
 
-表の行は、`~/.claude/guidelines/core/testing.md`「テストの数を決める」の基準で決める。入れ子の `for … range` で表を作ったり、入れ子の `range` の中で `t.Run` を呼んだりして入力を掛け合わせない。
+表の行は、`~/.claude/guidelines/core/testing.md`「テストを書くかを先に決める」の原理で決める。入れ子の `for … range` で表を作ったり、入れ子の `range` の中で `t.Run` を呼んだりして入力を掛け合わせない。
 
 ```go
 func TestParseVersion(t *testing.T) {

@@ -19,15 +19,26 @@
  * 原本を指すと、変異していないコードをテストして survived と誤って結論する。複製の `.git` は原本と同じ git の状態を
  * 指すので、git の状態を書き換えるテストのコマンドには使わない。
  *
+ * 変異も前提の書き換えも、置換対象がちょうど 1 か所のときだけ当てる。0 か所か 2 か所以上なら invalid にする。
+ *
+ * `--with <file> <old> <new>` (繰り返せる) は前提の書き換えで、変異の前に当て、変異前・変異後・復元後の 3 回とも当てたまま
+ * テストを実行する。判定するテストを外す書き換えを渡すと、残りのテストがその変異を殺すかを判定できる (killed なら、
+ * 選んだ変異の不具合はほかのテストも見つける)。`<old>` を空にすると、無いファイルを `<new>` の中身で作る (消したテストの
+ * ファイルを戻す)。
+ *
  * 使い方:
- *   mutate-check.ts [--root <dir>] <file> <old> <new> -- <test command...>
+ *   mutate-check.ts [--root <dir>] [--with <file> <old> <new>]... <file> <old> <new> -- <test command...>
  * 例:
  *   mutate-check.ts src/limit.ts 'slice(0, Math.max(0, n))' 'slice(0, n)' -- deno test src/limit_test.ts
+ *   mutate-check.ts --with src/limit_test.ts 'Deno.test("clamps' 'Deno.test.ignore("clamps' \
+ *     src/limit.ts 'slice(0, Math.max(0, n))' 'slice(0, n)' -- deno test src/limit_test.ts
  */
 
-import { isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 
 export type MutationRun = {
+  /** 前提の書き換えがすべてファイルに適用されたか。前提を渡さない実行では省く */
+  preconditionsApplied?: boolean;
   /** 変異前のテストの exit code */
   baselineExit: number;
   /** 変異がファイルに実際に適用されたか */
@@ -47,6 +58,12 @@ export type MutationVerdict =
 
 /** 前提が 1 つでも崩れていれば killed / survived と結論しない。判定順は実験の時系列に従う。 */
 export function judgeMutationRun(run: MutationRun): MutationVerdict {
+  if (run.preconditionsApplied === false) {
+    return {
+      verdict: "invalid",
+      reason: "前提の書き換えが適用されていない (置換対象が 0 か所か、2 か所以上ある)。実験は成立していない",
+    };
+  }
   if (run.baselineExit !== 0) {
     return {
       verdict: "invalid",
@@ -56,7 +73,7 @@ export function judgeMutationRun(run: MutationRun): MutationVerdict {
   if (!run.fileChanged) {
     return {
       verdict: "invalid",
-      reason: "変異がファイルに適用されていない (置換対象が見つからなかった可能性)。実験は成立していない",
+      reason: "変異がファイルに適用されていない (置換対象が 0 か所か、2 か所以上ある)。実験は成立していない",
     };
   }
   if (!run.restored) {
@@ -76,14 +93,43 @@ export function judgeMutationRun(run: MutationRun): MutationVerdict {
 
 // ---- 以下 CLI ----
 
-export type MutationInput = {
+export type Edit = { file: string; oldStr: string; newStr: string };
+
+export type MutationInput = Edit & {
   /** 作業ツリーの根。`file` はここからの相対パス */
   root: string;
-  file: string;
-  oldStr: string;
-  newStr: string;
   testCmd: string[];
+  /** 変異の前に当て、3 回の実行のあいだ当てたままにする書き換え */
+  preconditions?: Edit[];
 };
+
+function cloneRelative(root: string, file: string): string {
+  const rel = relative(root, isAbsolute(file) ? file : join(root, file));
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`書き換えるファイルが根の外にある: ${file} (根: ${root})`);
+  }
+  return rel;
+}
+
+/**
+ * 書き換えを当て、当たったかを返す。置換対象がちょうど 1 か所のときだけ当てる。2 か所以上あると、どこを書き換えたかが
+ * 呼び出し側の意図とずれるためである。`old` が空でファイルが無いときは、`new` を中身としてファイルを作る (消したテストの
+ * ファイルを戻す用途)。`$&` などの置換パターンは展開しない
+ */
+async function applyEdit(path: string, edit: Edit): Promise<boolean> {
+  const before = await Deno.readTextFile(path).catch(() => null);
+  if (before === null) {
+    if (edit.oldStr !== "") return false;
+    await Deno.mkdir(dirname(path), { recursive: true });
+    await Deno.writeTextFile(path, edit.newStr);
+    return true;
+  }
+  if (edit.oldStr === "" || before.split(edit.oldStr).length !== 2) return false;
+  const after = before.replace(edit.oldStr, () => edit.newStr);
+  if (after === before) return false;
+  await Deno.writeTextFile(path, after);
+  return true;
+}
 
 async function runCommand(cmd: string[], cwd: string): Promise<number> {
   const p = new Deno.Command(cmd[0], {
@@ -118,20 +164,21 @@ export async function runMutation(input: MutationInput): Promise<MutationRun> {
   const workDir = await Deno.makeTempDir({ prefix: "mutate-check-" });
   const clone = `${workDir}/tree`;
   try {
-    const rel = relative(input.root, isAbsolute(input.file) ? input.file : join(input.root, input.file));
-    if (rel.startsWith("..") || isAbsolute(rel)) {
-      throw new Error(`変異させるファイルが根の外にある: ${input.file} (根: ${input.root})`);
-    }
+    const rel = cloneRelative(input.root, input.file);
+    const preconditionRels = (input.preconditions ?? []).map((edit) => cloneRelative(input.root, edit.file));
     await cloneTree(input.root, clone);
+
+    let preconditionsApplied = true;
+    for (const [i, edit] of (input.preconditions ?? []).entries()) {
+      if (!(await applyEdit(join(clone, preconditionRels[i]), edit))) preconditionsApplied = false;
+    }
     const target = join(clone, rel);
     const original = await Deno.readTextFile(target);
     const baselineExit = await runCommand(input.testCmd, clone);
 
-    const mutated = original.replace(input.oldStr, () => input.newStr);
-    const fileChanged = mutated !== original;
+    const fileChanged = await applyEdit(target, input);
     let mutatedExit = -1;
     if (fileChanged) {
-      await Deno.writeTextFile(target, mutated);
       mutatedExit = await runCommand(input.testCmd, clone);
     }
 
@@ -139,7 +186,7 @@ export async function runMutation(input: MutationInput): Promise<MutationRun> {
     const restored = (await Deno.readTextFile(target)) === original;
     const restoredExit = await runCommand(input.testCmd, clone);
 
-    return { baselineExit, fileChanged, mutatedExit, restored, restoredExit };
+    return { preconditionsApplied, baselineExit, fileChanged, mutatedExit, restored, restoredExit };
   } finally {
     await Deno.remove(workDir, { recursive: true }).catch(() => {});
   }
@@ -148,13 +195,21 @@ export async function runMutation(input: MutationInput): Promise<MutationRun> {
 async function main() {
   let argv = Deno.args;
   let root = Deno.cwd();
-  if (argv[0] === "--root") {
-    root = argv[1];
-    argv = argv.slice(2);
+  const preconditions: Edit[] = [];
+  while (argv[0] === "--root" || argv[0] === "--with") {
+    if (argv[0] === "--root") {
+      root = argv[1];
+      argv = argv.slice(2);
+    } else {
+      preconditions.push({ file: argv[1], oldStr: argv[2], newStr: argv[3] });
+      argv = argv.slice(4);
+    }
   }
   const sep = argv.indexOf("--");
-  if (sep === -1 || sep < 3 || root === undefined) {
-    console.error("usage: mutate-check.ts [--root <dir>] <file> <old> <new> -- <test command...>");
+  if (sep === -1 || sep < 3 || root === undefined || preconditions.some((e) => e.newStr === undefined)) {
+    console.error(
+      "usage: mutate-check.ts [--root <dir>] [--with <file> <old> <new>]... <file> <old> <new> -- <test command...>",
+    );
     Deno.exit(64);
   }
   const [file, oldStr, newStr] = argv.slice(0, 3);
@@ -162,7 +217,7 @@ async function main() {
 
   let run: MutationRun;
   try {
-    run = await runMutation({ root, file, oldStr, newStr, testCmd });
+    run = await runMutation({ root, file, oldStr, newStr, testCmd, preconditions });
   } catch (e) {
     // 実験そのものが成立していない。survived (exit 1) と区別するため invalid (exit 2) で返す
     console.error(e instanceof Error ? e.message : String(e));

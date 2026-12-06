@@ -43,7 +43,7 @@ Deno.test("judgeMutationRun_with_an_unapplied_mutation_reports_invalid_not_survi
 
   assertEquals(result, {
     verdict: "invalid",
-    reason: "変異がファイルに適用されていない (置換対象が見つからなかった可能性)。実験は成立していない",
+    reason: "変異がファイルに適用されていない (置換対象が 0 か所か、2 か所以上ある)。実験は成立していない",
   });
 });
 
@@ -157,6 +157,157 @@ Deno.test("runMutation_accepts_an_absolute_file_path_inside_the_root", async () 
   }
 });
 
+// --- 前提の書き換え (判定するテストを外す) を当てたまま変異させ、残りのテストが変異を殺すかを判定する ---
+
+// tests.sh の 1 行が 1 本のテスト。A と B は同じことを確かめる
+async function writeTwinTests(root: string, lines: string[]): Promise<void> {
+  await Deno.writeTextFile(`${root}/a.txt`, "hello\n");
+  await Deno.writeTextFile(`${root}/tests.sh`, lines.join("\n") + "\n");
+}
+
+Deno.test("runMutation_with_a_precondition_removing_one_twin_reports_killed_by_the_other_twin", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await writeTwinTests(root, ["grep -q hello a.txt # A", "grep -q hello a.txt # B"]);
+
+    const run = await runMutation({
+      root,
+      file: "a.txt",
+      oldStr: "hello",
+      newStr: "bye",
+      testCmd: ["sh", "-e", "tests.sh"],
+      preconditions: [{ file: "tests.sh", oldStr: "grep -q hello a.txt # A\n", newStr: "" }],
+    });
+
+    assertEquals(judgeMutationRun(run), { verdict: "killed" });
+    assertEquals(await Deno.readTextFile(`${root}/tests.sh`), "grep -q hello a.txt # A\ngrep -q hello a.txt # B\n");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("runMutation_with_a_precondition_removing_the_only_test_reports_survived", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await writeTwinTests(root, ["grep -q hello a.txt # A", "true # B"]);
+
+    const run = await runMutation({
+      root,
+      file: "a.txt",
+      oldStr: "hello",
+      newStr: "bye",
+      testCmd: ["sh", "-e", "tests.sh"],
+      preconditions: [{ file: "tests.sh", oldStr: "grep -q hello a.txt # A\n", newStr: "" }],
+    });
+
+    assertEquals(judgeMutationRun(run), { verdict: "survived" });
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("runMutation_with_an_unapplied_precondition_reports_invalid", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await writeTwinTests(root, ["grep -q hello a.txt # A", "grep -q hello a.txt # B"]);
+
+    const run = await runMutation({
+      root,
+      file: "a.txt",
+      oldStr: "hello",
+      newStr: "bye",
+      testCmd: ["sh", "-e", "tests.sh"],
+      preconditions: [{ file: "tests.sh", oldStr: "no such line\n", newStr: "" }],
+    });
+
+    assertEquals(judgeMutationRun(run), {
+      verdict: "invalid",
+      reason: "前提の書き換えが適用されていない (置換対象が 0 か所か、2 か所以上ある)。実験は成立していない",
+    });
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("runMutation_with_a_precondition_matching_twice_reports_invalid_instead_of_editing_the_first_match", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await writeTwinTests(root, ["grep -q hello a.txt # A", "grep -q hello a.txt # A"]);
+
+    const run = await runMutation({
+      root,
+      file: "a.txt",
+      oldStr: "hello",
+      newStr: "bye",
+      testCmd: ["sh", "-e", "tests.sh"],
+      preconditions: [{ file: "tests.sh", oldStr: "grep -q hello a.txt # A\n", newStr: "" }],
+    });
+
+    assertEquals(judgeMutationRun(run), {
+      verdict: "invalid",
+      reason: "前提の書き換えが適用されていない (置換対象が 0 か所か、2 か所以上ある)。実験は成立していない",
+    });
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("runMutation_with_a_mutation_matching_twice_reports_invalid", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(`${root}/a.txt`, "hello hello\n");
+
+    const run = await runMutation({ root, file: "a.txt", oldStr: "hello", newStr: "bye", testCmd: ["true"] });
+
+    assertEquals(judgeMutationRun(run), {
+      verdict: "invalid",
+      reason: "変異がファイルに適用されていない (置換対象が 0 か所か、2 か所以上ある)。実験は成立していない",
+    });
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("runMutation_with_a_precondition_creating_a_deleted_test_file_runs_the_restored_test", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(`${root}/a.txt`, "hello\n");
+    // 消したテストのファイルを戻し、その期待値を書き換えて落ちることで、戻したテストが実行されたことを確かめる
+    const run = await runMutation({
+      root,
+      file: "restored.sh",
+      oldStr: "hello",
+      newStr: "bye",
+      testCmd: ["sh", "-e", "restored.sh"],
+      preconditions: [{ file: "restored.sh", oldStr: "", newStr: "grep -q hello a.txt\n" }],
+    });
+
+    assertEquals(judgeMutationRun(run), { verdict: "killed" });
+    assertEquals(await Deno.stat(`${root}/restored.sh`).catch(() => null), null);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("runMutation_with_a_precondition_creating_a_file_in_a_deleted_directory_creates_the_directory", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(`${root}/a.txt`, "hello\n");
+    const run = await runMutation({
+      root,
+      file: "gone/restored.sh",
+      oldStr: "hello",
+      newStr: "bye",
+      testCmd: ["sh", "-e", "gone/restored.sh"],
+      preconditions: [{ file: "gone/restored.sh", oldStr: "", newStr: "grep -q hello a.txt\n" }],
+    });
+
+    assertEquals(judgeMutationRun(run), { verdict: "killed" });
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
 // CLI の失敗は survived (exit 1) と区別できる invalid (exit 2) で返す。survived と読まれると空虚テストの誤検出になる
 async function runCli(args: string[], cwd: string): Promise<number> {
   const script = new URL("./mutate-check.ts", import.meta.url).pathname;
@@ -200,6 +351,18 @@ Deno.test("cli_with_root_option_mutates_inside_a_clone_of_that_root", async () =
   } finally {
     await Deno.remove(root, { recursive: true });
     await Deno.remove(cwd, { recursive: true });
+  }
+});
+
+Deno.test("cli_with_option_applies_the_precondition_before_mutating", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await writeTwinTests(root, ["grep -q hello a.txt # A", "true # B"]);
+    const args = ["--root", root, "--with", "tests.sh", "grep -q hello a.txt # A\n", ""];
+
+    assertEquals(await runCli([...args, "a.txt", "hello", "bye", "--", "sh", "-e", "tests.sh"], root), 1);
+  } finally {
+    await Deno.remove(root, { recursive: true });
   }
 });
 
