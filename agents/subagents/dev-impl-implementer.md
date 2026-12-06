@@ -119,10 +119,10 @@ dev-impl の 1 issue を実装する葉の agent。**実装とテストだけ**�
 
 ## 手順 (mode: fix)
 
-1. `findings_path` の JSON を Read し、`severity` が `high` と `medium` の指摘をすべて直す。`decision` (人が決める) と `followup` (issue にする)、**`adjudication` か `handed_over_to` のキーを持つ finding は対象外** (`adjudication` は親が誤検出と裁定済みか親が直接直したもの、`handed_over_to` は後の issue に引き継いだもの)
+1. `findings_path` の JSON を Read し、`severity` が `high` と `medium` の指摘をすべて直す。`decision` (人が決める) と `preexisting` (issue にまとめる)、**`adjudication` か `handed_over_to` のキーを持つ finding は対象外** (`adjudication` は親が誤検出と裁定済みか親が直接直したもの、`handed_over_to` は後の issue に引き継いだもの)
    - `high` から先に直す。直すと green に戻せないときは、その修正だけを戻し、`findings_result` に `not_fixed` と理由を書いて次へ進む
    - 直した finding と直せなかった finding を、1 件ずつ `findings_result` に書く
-2. **各 finding の `fix_hint` に従って直す。** `fix_hint.sites` に並ぶ箇所をすべて直し、`fix_hint.risks` に書かれたものが壊れていないかをテストで確かめる。直した箇所は `findings_result` の `sites_fixed` に並べる。「要らないテスト」の指摘で既存のテストや行を消すときは、`~/.claude/agents/review-impl.md`「テストの弱体化」が弱体化に数えない削除に当たる形で消し、その確かめを自分でも `mutate-check.ts` で行って、結果を `note` に書く。`approach` と違う直し方をとるときは、`deviation` に、とった直し方と `approach` をとらなかった理由を書く。`sites` の一部を直さないときも、`deviation` に理由を書く
+2. **各 finding の `fix_hint` に従って直す。** `fix_hint.sites` に並ぶ箇所をすべて直し、`fix_hint.risks` に書かれたものが壊れていないかをテストで確かめる。直した箇所は `findings_result` の `sites_fixed` に並べる。`fix_hint.approach` が直し方の選択肢を並べているときは、推奨の案か設計の方針に合う案を 1 つ選び、選んだ案と理由を `design_decisions` に書く。「要らないテスト」の指摘で既存のテストや行を消すときは、`~/.claude/agents/review-impl.md`「テストの弱体化」が弱体化に数えない削除に当たる形で消し、その確かめを自分でも `mutate-check.ts` で行って、結果を `note` に書く。`approach` と違う直し方をとるときは、`deviation` に、とった直し方と `approach` をとらなかった理由を書く。`sites` の一部を直さないときも、`deviation` に理由を書く
 3. 指摘に無いリファクタ・機能追加・「ついでの改善」をしない (親が修正の差分を再レビューするため、指摘外の差分はレビュー範囲を無駄に広げる)
 4. 修正のたびにテストを再実行し green を保つ
 5. `category: test-weakening` の finding は**自分で直さない**。実装を止めて `status: escalate`, `reason: test_weakening_suspected` で報告する (テストの弱体化を実装者自身に直させると骨抜きの温床になるため、裁定は親が行う)
@@ -198,7 +198,7 @@ dev-impl の 1 issue を実装する葉の agent。**実装とテストだけ**�
 }
 ```
 
-該当が無い項目も空配列で必ず埋める (`issue` / `mode` は親の指定値の写しで、トレーサビリティ用)。`ui_evidence` と `evidence` は役割が違うので両方埋める。`ui_evidence` は、手順 3 で自分が開いて見た視覚テストの png の記録である。`evidence` は PR 本文に載せる動作確認の証跡で、`status` が `done` のときは必ず `manifest.json` を指す。`findings_result` は `mode: fix` のときだけ、対象の finding 1 件につき 1 項目を書く (`mode: implement` では空配列)。親は `test_result` / `dod_result` の exit_code と `self_review.checklist_applied` に加え、`basic_checks` の 4 つが空でないこと、`change_types` が空でないことを検収してから done と扱う。`change_types` に「その他」がある場合は `other` の各項目に `summary` / `axes` (`spec` / `layer` / `artifact`) / `answers` (4 問い) が埋まっていること、`comments.kept` が `added-comments.sh` の出力と行単位で一致することも確かめる。**UI に触れる issue では `ui_evidence.screenshots` が空でないことも検収対象**になる。親は画像を開かない。差分で追加・更新された基準画像は、別のコンテキストの review-impl が開いて見る (検査項目 5)。`self_review` は、報告の直前に「実装後のセルフチェック」と `~/.claude/guidelines/core/testing.md`「セルフレビューチェックリスト」を自分の差分とテストへ適用した結果 (該当テストはその場で書き直してから報告する。**適用せずに `true` を書かない** — 下流のレビュワーが同じ観点で検査するため、虚偽は露見して確認レビューで残存と判定されるだけ)。`basic_checks` は該当が無くても「なし」と書いて 4 つすべてを埋める。
+該当が無い項目も空配列で必ず埋める (`issue` / `mode` は親の指定値の写しで、トレーサビリティ用)。`ui_evidence` と `evidence` は役割が違うので両方埋める。`ui_evidence` は、手順 3 で自分が開いて見た視覚テストの png の記録である。`evidence` は PR 本文に載せる動作確認の証跡で、`status` が `done` のときは必ず `manifest.json` を指す。`findings_result` は `mode: fix` のときだけ、対象の finding 1 件につき 1 項目を書く (`mode: implement` では空配列)。親は `test_result` / `dod_result` の exit_code と `self_review.checklist_applied` に加え、`basic_checks` の 4 つが空でないこと、`change_types` が空でないことを検収してから done と扱う。`change_types` に「その他」がある場合は `other` の各項目に `summary` / `axes` (`spec` / `layer` / `artifact`) / `answers` (4 問い) が埋まっていること、`comments.kept` が `added-comments.sh` の出力と行単位で一致することも確かめる。**UI に触れる issue では `ui_evidence.screenshots` が空でないことも検収対象**になる。親もレビューも画像を開かないので、画像を見て確かめるのは自分だけである。`self_review` は、報告の直前に「実装後のセルフチェック」と `~/.claude/guidelines/core/testing.md`「セルフレビューチェックリスト」を自分の差分とテストへ適用した結果 (該当テストはその場で書き直してから報告する。**適用せずに `true` を書かない** — 下流のレビュワーが同じ観点で検査するため、虚偽は露見して確認レビューで残存と判定されるだけ)。`basic_checks` は該当が無くても「なし」と書いて 4 つすべてを埋める。
 
 ## 範囲外 (やらないこと)
 

@@ -238,7 +238,7 @@ git -C "$REPO_DIR" worktree remove --force "$WT" && git -C "$REPO_DIR" branch -D
 git -C "$WT" checkout -- . && git -C "$WT" clean -fd
 ```
 
-- **ポート**: 並列のときは、スロット番号から決めて渡す (worktree セットアップ手順の基準ポート + s × 10)。implementer と review-impl には起動時の `port` の行で渡し (2.2・2.3 の fix を含む)、並列度 1 では `port` の行ごと省く。Haiku に委譲する検証では、プロジェクトの worktree セットアップ手順が定める形でコマンドに含める (モデル方針「Haiku への委譲」)
+- **ポート**: 並列のときは、スロット番号から決めて渡す (worktree セットアップ手順の基準ポート + s × 10)。implementer には起動時の `port` の行で渡し (2.2 と 2.3 の fix)、並列度 1 では `port` の行ごと省く。Haiku に委譲する検証では、プロジェクトの worktree セットアップ手順が定める形でコマンドに含める (モデル方針「Haiku への委譲」)
 - **待ち方**: subagent を起動したら、その issue の subagent の完了だけを待つ。並列で走る他の issue の subagent の起動とは並列でよく、他の issue の進行は待たない
 - merge した issue の worktree は、`merge-pr.sh --worktree "$WT"` (2.4 手順 4) が消す。駐車 (2.6) した issue の worktree は、WIP を push したうえで `git -C "$REPO_DIR" worktree remove "$WT"` で削除する (残すと、次回の再開で `issue-<N>` のブランチを checkout できない)。どちらでも消せずに残ったものは、Step 3 の手順 3 の後片付けが拾う
 
@@ -297,7 +297,7 @@ evidence_dir: <SCRATCH>/evidence-<N>
 - `self_review.change_types` に「その他」がある場合、`self_review.other` の各項目に `summary` / `axes` (`spec` / `layer` / `artifact`) / `answers` (4 問い) が埋まっている
 - `sh ~/.claude/skills/dev-impl/scripts/added-comments.sh "$WORK_DIR" "$BASE_SHA"` を親が実行し、出力の `<パス>:<行番号>` が `self_review.comments.kept` の `at` と過不足なく一致する。終了コードが 0 でなければ照合できないので、原因を直して実行し直す
 - `evidence.manifest_path` の `manifest.json` があり、その `captured_mode` が今回起動した `mode` と一致し、`screens[].file` と `api[].file` の全パスが実在する (`ls` で確かめる)。実在しないパスを 2.4 手順 3 に渡すと添付が失敗し、本文にローカルのパスが残る。画面と API が両方とも空なら `note` に理由が書かれていること
-- UI に触れる issue でプロジェクトが視覚テストを持つ場合は、加えて `ui_evidence.screenshots` が空でないこと (implementer が自分で画像を見た記録)。親は画像を開かない。差分で追加・更新された基準画像は、2.3 の review-impl が検査項目 5 で開いて見る
+- UI に触れる issue でプロジェクトが視覚テストを持つ場合は、加えて `ui_evidence.screenshots` が空でないこと (implementer が自分で画像を見た記録)。親は画像を開かない。画像を開いて見るのは implementer だけである
 
 検収に落ちた報告の扱い:
 
@@ -344,11 +344,11 @@ r<k> (k ≥ 2) の修正の差分は、`tree-<N>-r<k-1>.txt` と `tree-<N>-r<k>.
 受け持つファイルは `git -C "$WORK_DIR" diff --name-only "$BASE_SHA" "$(cat <SCRATCH>/tree-<N>-r1.txt)"` の全ファイルである。
 
 - **分け方**: 10 ファイル以下なら 1 体にする。超えたら、パスの順に並べて 10 ファイルずつの組に分ける。組は 3 つまでとし、超えるときは 1 組のファイル数を増やす。同じディレクトリのファイルと、ファイル名からソースとテストの対応が分かるファイルは、同じ組に入れる。10 と 3 は初期値で、`coverage.unscanned` が出続けるなら 1 組のファイル数を減らす
-- **E2E と UI**: 1 組目のレビュワーだけを `primary: true` にし、`port` を渡す。dev server のポートは 1 つしかないためである
+- **テスト方針と E2E の確認**: 1 組目のレビュワーだけを `primary: true` にする。差分の全ファイルにまたがる確認を 1 体に寄せるためである
 
 組ごとにサブエージェント `review-impl` を起動する (モデル: opus を明示)。組が 2 つ以上なら、同一ターンで全員を起動して並列に動かす。全員の完了を待ってから次の手順へ進む (待ち方は 2.0)。
 
-**並列に動かせない理由があれば、組に分けたまま 1 体ずつ順に起動する。** 例は、2.0 の前提 2 (テストと E2E が固定ポートを共有しない) を満たさないとき、テストが共有の DB やファイルに書き込むときである。並列のレビュワーが同じ資源を取り合うと、誤った指摘が出る。順に起動しても、網羅を r1 で済ませる点は変わらない。
+**並列に動かせない理由があれば、組に分けたまま 1 体ずつ順に起動する。** 例は、テストが固定のポートを使うとき (2.0 の前提 2 を満たさないとき) と、テストが共有の DB やファイルに書き込むときである。並列のレビュワーが同じ資源を取り合うと、誤った指摘が出る。順に起動しても、網羅を r1 で済ませる点は変わらない。
 
 - 説明: `issue #<N> のレビュー r1 (<g>/<組の数>)`
 - 次の内容を渡す:
@@ -360,13 +360,11 @@ issue_number: <N>
 focus: all
 scope_files: <その組のファイル。1 行に 1 つ>
 primary: <1 組目なら true、それ以外は false>
-port: <スロットのポート>
 report_path: <SCRATCH>/r1part-<N>-<g>.json
 ```
 
 - `base_sha` は 2.1 で控えた値を渡す
 - 1 体だけのときは、`scope_files` と `primary` の行を省き、`report_path` を `<SCRATCH>/review-<N>-r1.json` にする
-- `port` の行は 2.0 の決まりに従い、`primary: false` のレビュワーには渡さない
 
 組が 2 つ以上なら、組ごとの JSON に下の「JSON の検収」を当ててから、1 つにまとめる。1 組目を先頭に置く。
 
@@ -390,7 +388,6 @@ repo_dir: <WORK_DIR>
 base_sha: <BASE_SHA>
 issue_number: <N>
 focus: all
-port: <スロットのポート>
 previous_findings_path: <SCRATCH>/review-<N>-r<k-1>.json
 fix_from_tree: <tree-<N>-r<k-1>.txt の SHA>
 fix_to_tree: <tree-<N>-r<k>.txt の SHA>
@@ -405,8 +402,7 @@ report_path: <SCRATCH>/review-<N>-r<k>.json
 
 - `tests_run: false`。ただし、受け持ちにテストのファイルが 1 つも無い `primary: false` のレビュワーは除く
 - UI に触れる差分なのに、`primary: true` のレビュワーの `e2e` が理由の無い `skipped`
-- 視覚テストを持つプロジェクトの UI に触れる差分なのに、`primary: true` のレビュワーの `ui_layout` が理由の無い `skipped`
-- `previous_findings_path` を渡したのに `previous_findings` が `none` (検査項目 6 の未実施) または `unreadable(...)` (パスの渡し間違い。この場合はパスを直して再実行する)
+- `previous_findings_path` を渡したのに `previous_findings` が `none` (検査項目 5 の未実施) または `unreadable(...)` (パスの渡し間違い。この場合はパスを直して再実行する)
 - `coverage.scanned` と `coverage.unscanned` のファイルを合わせたものが、受け持ちと過不足なく一致しない。受け持ちは、r1 では渡した `scope_files` (省いたときは差分の全ファイル) で、r2 以降では修正の差分のファイル (`git -C "$WORK_DIR" diff --name-only <fix_from_tree> <fix_to_tree>`) と前ラウンドの `coverage.unscanned` のファイルを合わせたものである。`unscanned` の `at` は `<file>` か `<file>:<要素>` で、最初の `:` より前をファイルとして扱う。受け持ちの外のファイルを指す `unscanned` は、照合から外す
 
 review JSON が無い・パース不能の場合も同様に 1 回再起動 → 再失敗で 2.6。**検収の失敗による再実行は同じ `report_path` を上書きする** (r 番号を進めない。r 番号は収束の判定と `previous_findings_path` の選択に使うので、実際には行われていない修正を数えてしまう)。
@@ -420,11 +416,11 @@ review JSON が無い・パース不能の場合も同様に 1 回再起動 → 
 | 1 | `category: test-weakening` | implementer に渡さず、親が裁定する (下記「親の裁定」) |
 | 2 | `decision` | 1 件でもあれば修正を起動せずに 2.6 で駐車する。決まった内容で直し方が変わり、先に直しても無駄になりうるため |
 | 3 | `high` | 親が誤検出かを確かめ (下記「親の裁定」)、誤検出でなければこのラウンドの修正で直す |
-| 4 | `followup` | 直さない。merge を止めず、issue にする (下記「issue にする指摘」) |
+| 4 | `preexisting` | 直さない。merge を止めず、PR ごとに 1 件の issue にまとめる (下記「issue にする指摘」) |
 | 5 | `medium` のうち、後に実装する issue が同じ箇所を書き換えるもの | 直さず、その issue の本文に引き継ぐ (下記「後の issue への引き継ぎ」) |
 | 6 | 残りの `medium` | このラウンドの修正で直す |
 
-high と medium の両方を今の PR で直すのは、review-impl の severity が「この差分で直す」ことを表すためである。後に回すのは、`followup` (この差分による直し方の決まらない小さな指摘と、差分より前からある小さいか直し方の決まらない不具合) と、後の issue がどうせ書き換える箇所だけにする。
+high と medium の両方を今の PR で直すのは、review-impl の severity が「この差分で直す」ことを表すためである。後に回すのは、`preexisting` (差分が触っていないファイルにある、差分より前からある小さいか直し方の決まらない不具合) と、後の issue がどうせ書き換える箇所だけにする。直し方の決まらない小さな指摘は `medium` として届き、implementer が設計の方針から直し方を選ぶ。
 
 直す指摘が 1 件以上あれば、implementer を `mode: fix` で起動して、high と medium をまとめて直させる。説明は `issue #<N> の修正 fix<k>` にし、次の内容を渡す。サブエージェント `dev-impl-implementer` を起動する (モデル: opus を明示)。完了を待ってから次の手順へ進む (待ち方は 2.0)。
 
@@ -501,9 +497,9 @@ evidence_dir: <SCRATCH>/evidence-<N>
 
 #### issue にする指摘
 
-次の指摘は、この PR では直さず、merge の後に issue にする。
+次の指摘は、この PR では直さず、merge の後に PR ごとに 1 件の issue にまとめる。
 
-- 各ラウンドの `followup`
+- 各ラウンドの `preexisting`
 - high の無いラウンドを最後に 2.4 へ進んだとき、その fix で `findings_result` が `not_fixed` になった `medium`
 
 複数のラウンドにある指摘は、category と summary の中身で突き合わせて 1 件にする (修正で行がずれるので `file:line` では判定しない)。
@@ -512,14 +508,14 @@ evidence_dir: <SCRATCH>/evidence-<N>
 
 ```markdown
 <!-- dev-impl-findings: pending -->
-この PR では直さず、merge の後に issue にする指摘。
+この PR では直さず、merge の後に 1 件の issue にまとめる指摘。
 
 ### 1. [<severity>/<category>] <summary>
 - 場所: `<file>:<line>`
 - 起きること: <impact>
 - 根拠: <evidence>
 - 直し方の案: <fix_hint.approach。`not_fixed` なら、直せなかった理由も書く>
-- 決めること: <直し方が決まらない `followup` のときだけ。選択肢と、それぞれを選ぶと起きること>
+- 決めること: <直し方が決まらない `preexisting` のときだけ。選択肢と、それぞれを選ぶと起きること>
 ```
 
 issue は、このコメントから作る (2.5 と Step 3)。駐車した issue では作らない。PR のコメントが無い駐車 (PR を作る前に止まったとき) では、駐車のコメントに列挙する (2.6)。
@@ -643,32 +639,25 @@ CI を最大 60 分待つので、Bash ツールの上限 (600000 ms) を超え�
 
 `BRANCH:` の行が「消した」「手元に無い」以外 (消せない・残った・確かめられない) でも、ここでは何もしない。Step 3 の手順 3 の後片付けがもう一度消し、消せなければその `KEPT:` の行が最終報告に出る。
 
-**PR に `<!-- dev-impl-findings: pending -->` のコメントがあれば、完了コメントの前に、指摘 1 件につき issue を 1 件作る** (SCRATCH の有無や再開かどうかに関わらず、PR のコメントを読んで作る)。dev-triage が指摘ごとに採点するので、束ねない。状態のラベルは付けない (未整理として、人が次に起動する `/dev-triage` が拾う)。
+**PR に `<!-- dev-impl-findings: pending -->` のコメントがあれば、完了コメントの前に、コメントの指摘をまとめた issue を 1 件作る**。SCRATCH の有無や再開かどうかに関わらず、PR のコメントを読んで作る。指摘ごとに分けると、issue ごとに実装とレビューの一連が回り、その固定費が指摘の数だけかかるためである。状態のラベルは付けない (未整理として、人が次に起動する `/dev-triage` が拾う)。
 
-1. 作成済みの印を調べる: `gh issue list --repo "$REPO_SLUG" --state all --limit 100 --json number,body --jq '.[] | select(.body | contains("dev-impl-finding: PR #<PR 番号>-")) | [.number, (.body | capture("dev-impl-finding: PR #<PR 番号>-(?<n>[0-9]+)").n)] | @tsv'`。印のある通し番号は飛ばす
-2. 残りを `gh issue create --repo "$REPO_SLUG" --title "<summary を 1 行にしたもの>" --body-file <ファイル>` で作る。本文は次の形にする
+1. 作成済みの印を調べる: `gh issue list --repo "$REPO_SLUG" --state all --limit 100 --json number,body --jq '.[] | select(.body | test("dev-impl-finding: PR #<PR 番号>( |-)")) | .number'`。新しい形の印 (`PR #<PR 番号> -->`) が出たら作成済みなので、手順 3 へ進む。前の形の印 (`PR #<PR 番号>-<通し番号>`、指摘 1 件ごとの issue) だけが出たら、コメントの指摘のうち、その通し番号の無いものだけで手順 2 の issue を作る。前の形のコメントの severity が `followup` なら、そのまま写す
+2. `gh issue create --repo "$REPO_SLUG" --title "#<N> のレビューで見つかった、直していない指摘 <件数> 件" --body-file <ファイル>` で作る。本文は次の形にし、`### <通し番号>.` の節を指摘の数だけ並べる
 
 ```markdown
-<summary。設計書を読んでいない人が分かる文章で書く>
+#<N> の実装 (PR #<PR 番号>) のレビューで見つかり、直さずに merge した指摘。
 
-## 起きること
-<起きること>
+### 1. <summary。設計書を読んでいない人が分かる文章で書く>
+- severity: <preexisting|medium>
+- 起きること: <起きること>
+- 決めること: <決めること。無ければ行ごと書かない>
+- 根拠: <場所と根拠>
+- 直し方の案: <直し方の案>
 
-## 決めること
-<決めること。無ければ節ごと書かない>
-
-## 根拠
-<場所と根拠>
-
-## 直し方の案
-<直し方の案>
-
-#<N> の実装 (PR #<PR 番号>) のレビューで見つかり、直さずに merge した指摘。severity は <medium|followup>。
-
-<!-- dev-impl-finding: PR #<PR 番号>-<通し番号> -->
+<!-- dev-impl-finding: PR #<PR 番号> -->
 ```
 
-3. 全件を作れたら、PR のコメントの `pending` を `done` に書き換える。作れなかった指摘があれば `pending` のまま残し、最終報告の「issue にできなかった指摘」に書く (次の run の Step 3 が作り直す)
+3. issue を作れたら (作成済みだったときも)、PR のコメントの `pending` を `done` に書き換える。作れなかったときは `pending` のまま残し、最終報告の「issue にできなかった指摘」に書く (次の run の Step 3 が作り直す)
 
 完了コメントは、中身を知っているエージェントが 1 件残す (`CI:` の行は `merge-pr.sh` の出力をそのまま書く):
 
@@ -678,7 +667,7 @@ CI を最大 60 分待つので、Bash ツールの上限 (600000 ms) を超え�
 - テスト + lint + フォーマット検査 + DoD: <2.4 手順 2 で最後に実行した巡の結果 (件数)>、green (フォーマット検査が定義なしならその旨)
 - CI: <pass (check 名の列挙) / なし (checks 未登録)>
 - レビュー: <ラウンド数> 周 (直した指摘: high <h> 件・medium <m> 件・後の issue に引き継いだ指摘 <c> 件)<r5 の後に `coverage.unscanned` が残っていれば「未走査: <範囲>」>
-- issue にした指摘: <各 1 行で `#<作った番号>` + severity + summary。なければ「なし」>
+- issue にした指摘: <`#<作った番号>` と指摘の件数。なければ「なし」>
 - 設計判断・docs 更新: <design_decisions / docs_updates の要約、なければ「なし」>
 ```
 
@@ -735,7 +724,7 @@ done
 2. レビューの指摘から作った issue をまとめる:
    - `git -C "$REPO_DIR" fetch origin` する。clone のときは、続けてデフォルトブランチへ戻って `git pull` する (`git switch "$DEFAULT" && git pull`。$REPO_DIR が worktree で既定ブランチを別の checkout が使っていて switch できなければ `git switch --detach "origin/$DEFAULT"`)。worktree のときは手元の clone のブランチに触れない
    - **作り残しを拾う**: `gh pr list --repo "$REPO_SLUG" --state merged --limit 50 --json number,headRefName,comments --jq '.[] | select(.headRefName | startswith("issue-")) | select(any(.comments[]; .body | contains("<!-- dev-impl-findings: pending -->"))) | .number'` に出た PR について、2.5 の手順で issue を作る (merge の後に止まった run・終了コード 15 と `MERGE_UNKNOWN` で 2.5 を通らなかった PR を拾うため)
-   - この run で作った issue を、severity (followup → medium) ごとに番号とタイトルで最終報告の先頭に出す。0 件なら出さない
+   - この run で作った issue を、番号とタイトルで最終報告の先頭に出す。0 件なら出さない
    - 直した指摘と issue にした指摘を「早見表にあった種類か」で分ける。早見表 (`dev-impl-implementer.md`「実装後のセルフチェック」) に無かった種類は、次回の早見表に足す候補として最終報告に列挙する (表に足すかは人間が決める)
    - `docs/pending-review/` が残っているリポジトリでは、ファイル数とパスだけを最終報告に 1 行で出す。中身は読まず、ファイルも足さない
 3. **後片付け**: 手順 2 の後に、まずこの run が起動したバックグラウンドのタスクを確かめる。対象は、Bash の `run_in_background` で起動したコマンド、Monitor、裏で動かしているサブエージェントで、implementer などの subagent が起動したものも含む。結果を待つ必要の無いタスク (開発サーバー、watch のコマンド、終わった作業の Monitor) が残っていれば止める (Claude Code では TaskStop)。止められなかったタスクは、最終報告の「消せなかったブランチ・worktree・バックグラウンドのタスク」の欄に載せる。ランタイムにバックグラウンドのタスクの仕組みが無ければ飛ばす。
@@ -778,5 +767,5 @@ cd "$REPO_DIR" && sh ~/.claude/skills/dev-impl/scripts/cleanup.sh
 
 - **dev-spec**: 上流の設計ループ。issue の生成元
 - **dev-impl-implementer** (subagent): 実装の葉。issue と docs を直読する
-- **review-impl** (subagent): 統合レビュワー (テスト品質 / 設計準拠 / コード品質 / E2E / UI レイアウト。r1 は受け持ちに分けて並列、r2 以降は修正の差分と前ラウンド指摘の再発・転移)
+- **review-impl** (subagent): 統合レビュワー (テスト品質 / 設計準拠 / コード品質 / E2E の確認。r1 は受け持ちに分けて並列、r2 以降は修正の差分と前ラウンド指摘の再発・転移)
 - **workflow-create-pr**: 2.4 手順 3 で非対話モードで起動する。implementer が集めた証跡を PR 本文の「動作確認」節に載せ、スクリーンショットを添付する。証跡の集め方の正本は同スキルの `references/evidence.md`

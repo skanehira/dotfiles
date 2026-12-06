@@ -1,6 +1,6 @@
 ---
 name: workflow-review
-description: ローカルの git 差分を統合レビュワー review-impl subagent (テスト品質 / 設計準拠 / コード品質 / E2E 実行 / UI レイアウトの 5 項目) で fresh context レビューする薄い orchestrator。「差分検出 → review-impl 起動 → 結果の整形表示 → 修正アクション選択」を担当。セキュリティレビューは security-guidance プラグイン (Stop hook の LLM diff review + Edit 時の pattern 検知) に委譲しており本 skill の対象外。「レビューして」「この差分を見て」「コミット前にチェック」などで起動。
+description: ローカルの git 差分を統合レビュワー review-impl subagent (テスト品質 / 設計準拠 / コード品質 / E2E の確認の 4 項目) で fresh context レビューする薄い orchestrator。「差分検出 → review-impl 起動 → 結果の整形表示 → 修正アクション選択」を担当。セキュリティレビューは security-guidance プラグイン (Stop hook の LLM diff review + Edit 時の pattern 検知) に委譲しており本 skill の対象外。「レビューして」「この差分を見て」「コミット前にチェック」などで起動。
 argument-hint: "[--staged]"
 allowed-tools: Bash, Read, Glob, Grep, Agent, AskUserQuestion
 ---
@@ -57,7 +57,7 @@ report JSON を読み、severity 順に表示する:
   high   <n> 件: <各 1 行: file:line summary>
   medium <n> 件: ...
   decision <n> 件: <人の決定が要るもの>
-  followup <n> 件: <この差分では直さないもの>
+  preexisting <n> 件: <差分が触っていないファイルにある、前からある不具合>
   検査範囲: tests_run=<>, docs_read=<>, e2e=<>
 ```
 
@@ -65,7 +65,7 @@ findings 0 件なら `checked` の内容とともに「指摘なし」と報告�
 
 ### Step 4: 修正アクション選択
 
-findings があれば、次の 3 択から 1 つだけ選ばせてユーザーに確認する: 「high と medium をメインループで直営修正 (推奨) / 指摘の詳細を表示 / 何もしない」。修正を選んだら、指摘箇所だけを直してテストを再実行し、必要なら Step 2 から再レビューする (`report_path` は別名にする)。`decision` と `followup` は修正の対象に含めない。`decision` は指摘ごとに決めてもらう。
+findings があれば、次の 3 択から 1 つだけ選ばせてユーザーに確認する: 「high と medium をメインループで直営修正 (推奨) / 指摘の詳細を表示 / 何もしない」。修正を選んだら、指摘箇所だけを直してテストを再実行し、必要なら Step 2 から再レビューする (`report_path` は別名にする)。`decision` と `preexisting` は修正の対象に含めない。`decision` は指摘ごとに決めてもらう。
 
 ## 関連
 

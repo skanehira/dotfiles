@@ -47,7 +47,7 @@ argument-hint: "[cli|webapp] [タスク説明]"
 sed -nE 's/.*<!-- product-mode: (cli|webapp) -->.*/\1/p' docs/design/DESIGN.md | head -1
 ```
 
-dev-impl が起動する implementer (`dev-impl-implementer`) とレビュワー (`review-impl`) は、このスタンプで UI の実機検証 (Playwright E2E) の要否を切り替える。
+dev-impl が起動する implementer (`dev-impl-implementer`) は、このスタンプで UI の実機検証 (Playwright E2E) の要否を切り替える。レビュワー (`review-impl`) は、このスタンプで E2E の有無と中身を確かめるかを切り替える。
 
 **クイックモードとの合成規則**: 各フェーズの有効・無効は「クイックモード列を適用 → cli モード列を適用」の順で決める。どちらか一方でも「スキップ」ならスキップする。フェーズ 4・5 の条件は「フェーズ 0.4 (不確実性の確認) の結果 (あり/なし)」。
 
