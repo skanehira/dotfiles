@@ -67,3 +67,10 @@ import { screen, waitFor } from '@testing-library/react'
 
 await waitFor(() => expect(screen.getByRole('status').textContent).toBe('保存しました'))
 ```
+
+## 状態機械の遷移のテスト
+
+設計書に状態機械の表がある部品は、遷移の関数を部品の外のファイルに置く。置き場所は機能設計書の「実装の配置」に従う。部品は `useReducer` かストアからその関数を呼ぶだけにする (`~/.claude/guidelines/core/design.md`「状態の移り変わりは純粋な関数に置く」)。
+
+- 遷移の関数は、fast-check のモデルベースのテストで表と突き合わせる。出来事ごとに `fc.Command` を作り、`fc.commands` で出来事の列を生成して、`fc.modelRun` で表のモデルと遷移の関数を同じ順に動かす
+- 部品の描画のテストでは、部品が出来事を遷移の関数に渡し、返った状態で描くつなぎを 1 本確かめる。状態の組み合わせを部品のテストで並べない

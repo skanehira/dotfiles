@@ -726,6 +726,7 @@ done
    - **作り残しを拾う**: `gh pr list --repo "$REPO_SLUG" --state merged --limit 50 --json number,headRefName,comments --jq '.[] | select(.headRefName | startswith("issue-")) | select(any(.comments[]; .body | contains("<!-- dev-impl-findings: pending -->"))) | .number'` に出た PR について、2.5 の手順で issue を作る (merge の後に止まった run・終了コード 15 と `MERGE_UNKNOWN` で 2.5 を通らなかった PR を拾うため)
    - この run で作った issue を、番号とタイトルで最終報告の先頭に出す。0 件なら出さない
    - 直した指摘と issue にした指摘を「早見表にあった種類か」で分ける。早見表 (`dev-impl-implementer.md`「実装後のセルフチェック」) に無かった種類は、次回の早見表に足す候補として最終報告に列挙する (表に足すかは人間が決める)
+   - 直した指摘のうち、設計で状態機械を選ばなかった部品の状態の移り変わりの不具合と、`docs/design/EVENTS.md` に無い出来事から起きた不具合を、「設計手法の対応表に足す候補」として最終報告に列挙する (`~/.claude/skills/dev-spec/references/design-methods.md` の 7.)
    - `docs/pending-review/` が残っているリポジトリでは、ファイル数とパスだけを最終報告に 1 行で出す。中身は読まず、ファイルも足さない
 3. **後片付け**: 手順 2 の後に、まずこの run が起動したバックグラウンドのタスクを確かめる。対象は、Bash の `run_in_background` で起動したコマンド、Monitor、裏で動かしているサブエージェントで、implementer などの subagent が起動したものも含む。結果を待つ必要の無いタスク (開発サーバー、watch のコマンド、終わった作業の Monitor) が残っていれば止める (Claude Code では TaskStop)。止められなかったタスクは、最終報告の「消せなかったブランチ・worktree・バックグラウンドのタスク」の欄に載せる。ランタイムにバックグラウンドのタスクの仕組みが無ければ飛ばす。
    止めるのは次の 2 つを防ぐためである。1 つは、下の `cleanup.sh` が worktree を消したあとも、その中で起動した開発サーバーが動き続けることである。もう 1 つは、AI を動かすアプリがバックグラウンドのタスクの数で AI が結果を待っているかを判定する場合に、残ったタスクのせいで、報告が無いときの催促が遅れることである。

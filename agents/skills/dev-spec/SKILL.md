@@ -63,7 +63,7 @@ dev-impl が起動する implementer (`dev-impl-implementer`) は、このスタ
 | 4  | 実現可能性検証                    | `references/feasibility-check.md`   | docs/design/FEASIBILITY.md (PoC 計画)     | 条件付き実行   | 実行       |
 | 5  | PoC 検証                          | `references/poc-verification.md`    | FEASIBILITY.md 更新 (設計書のマーカーから足した PoC 計画と PoC 結果)。スコープ縮小を選んだときは USER_STORIES.md・USECASES.md (features/ があればそれも) の書き換え | 条件付き実行   | 実行       |
 | 6  | 横断設計                          | `references/design-doc.md`          | docs/design/DESIGN.md                     | 実行           | 実行       |
-| 7  | 機能設計と仕様の概要              | `references/feature-doc.md`。全機能設計書のあとに `references/overview-doc.md` | docs/design/features/<機能名>.md + docs/design/OVERVIEW.md | 実行           | 実行       |
+| 7  | 機能設計と仕様の概要              | `references/feature-doc.md` (部品と設計手法は `references/design-methods.md`)。全機能設計書のあとに `references/overview-doc.md` | docs/design/features/<機能名>.md + docs/design/OVERVIEW.md | 実行           | 実行       |
 | 8  | 設計チェック                      | (本ファイル下記)                    | 指摘の反映 (docs 修正)             | 実行           | 実行       |
 | 9  | issue ドラフト + ドラフトチェック | `references/issue-template.md`      | ドラフト (scratchpad) + 指摘の反映 | 実行           | 実行       |
 | 10 | GitHub issue 生成                 | `references/issue-template.md`      | 親 issue <m> 件 + 子 issue <n> 件  | 実行           | 実行       |
@@ -179,6 +179,8 @@ rg -n 'POC_NEEDED:.*blocker=true' docs/design/DESIGN.md docs/design/features/ 2>
 
 あわせて `sh ~/.claude/skills/dev-spec/scripts/overview-check.sh docs/design` を実行し、何も出力しなくなるまで直す。部分実行と更新モードでは、変えた機能設計書のうち「何を作るか」が新しい形のものを引数に渡し、この実行で変えたファイルの指摘だけを直す (旧い形の節は、概要の移行を頼まれたときだけ書き直す)。
 
+続けて `sh ~/.claude/skills/dev-spec/scripts/state-table-check.sh docs/design` をリポジトリの最上位で実行し、何も出力しなくなるまで直す。部分実行と更新モードでは、変えた機能設計書だけを引数に渡す。docs/design/EVENTS.md を変えたときは、`### 状態機械:` を持つすべての機能設計書を渡す。直し方は `references/design-methods.md` の 1. と 2. にある。
+
 続けて `sh ~/.claude/skills/dev-spec/scripts/placement-check.sh docs/design` をリポジトリの最上位で実行し、何も出力しなくなるまで直す。作り手が 2 本以上あるファイルと、作り手が無いファイルは、`references/feature-doc.md` の記入基準「実装先ファイルの作り手を 1 本に決める」に従って作り手を 1 本に決め、ほかを「足す」にする。「作る / 足す」の列が無い旧い形の表は、部分実行と更新モードでも全機能設計書に列を足す (作り手の検査は全機能設計書を見ないと判定できないため)。
 
 `general-purpose` subagent を**モデル: opus を明示**して 1 本起動し、完了を待ってから結果の分岐へ進む。機能設計書が 8 本を超える場合は分担して並列に起動する (同じ段の複数起動は並列でよい)。観点 3・4 は機能設計書ごとに判定できるので、機能設計書を分けて複数本に持たせる。観点 1・2・5・6・7・8 はセット全体を見ないと判定できないので、全文を読む 1 本に残す。指示文に含める内容:
@@ -188,7 +190,7 @@ rg -n 'POC_NEEDED:.*blocker=true' docs/design/DESIGN.md docs/design/features/ 2>
 > 1. **落とし漏れ**: USECASES.md の各 UC・各規則 (BR) が、いずれかの機能設計書でカバーされているか。各 UC の受け入れ基準の各行が、いずれかの機能設計書「テスト方針」の表に写されて検証レベルを割り当てられているか (レベル `なし (<理由>)` も割り当てに数える。その理由が `~/.claude/guidelines/core/testing.md`「テストを書くかを先に決める」の 2 つの軸に沿っているか、逆に 2 つとも低い行にテストのレベルを割り当てていないかも見る。複数の機能設計書にまたがる二重の割り当ても指摘する。同じ機能設計書の `E2E 対象動線:` 行は表の該当行の再掲であり、二重には当たらない)。逆向きに、テスト方針の表の各行が USECASES.md の受け入れ基準に文面どおり実在するか (受け入れ基準を改訂したあとに古い写しが残っていないか)。「対象 UC」が複数の機能設計書では、行の先頭の `UC-<n>: ` を除いた文面を、その UC の受け入れ基準と比べる。1 列目の見出しが `確かめること` で始まる表 (「対象 UC」がなしの機能設計書と、DESIGN.md「横断規約」のアプリシェルの項) は受け入れ基準の写しではないので、この照合の対象外
 > 2. **矛盾**: 機能設計書どうし、および DESIGN.md との食い違い (スキーマと入出力、API 一覧と各機能の API 節)。あわせて、共有の契約 (`~/.claude/skills/dev-spec/references/feature-doc.md`「共有の契約と書く順」) を正本以外の機能設計書が写していないか (節名で参照せずに、同じ決定を自分の言葉で書いている箇所)。写しは正本と一致していても指摘する (medium。食い違っていれば high)
 > 3. **未定義・参照切れ**: 使われている用語・テーブル・エンドポイント・節参照に定義があるか。「後述」「別途定義」のまま宙に浮いた参照が無いか
-> 4. **エッジケースの妥当性**: 明らかに起こるのに決定が書かれていないエッジケース
+> 4. **エッジケースの妥当性**: 明らかに起こるのに決定が書かれていないエッジケース。状態機械の表 (`~/.claude/skills/dev-spec/references/design-methods.md`) がある部品は、表の結果が UI スケッチ・受け入れ基準・docs/design/EVENTS.md の既定の結果と食い違わないか、起きる組を「起きない」としていないか
 > 5. **開発・検証コマンドの実在**: DESIGN.md「開発・検証コマンド」が現リポジトリで実行可能か (可能なら実行して確かめる)
 > 6. **転記の漏れ**: FEASIBILITY.md「PoC 結果」の各結果と、未検証で残った `blocker=false` の計画が、DESIGN.md または機能設計書に写っているか (規則は `~/.claude/skills/dev-spec/references/design-doc.md`「入力と転記」)。webapp で UI_SKETCH.html があるとき、そのアプリシェルの決定が DESIGN.md「横断規約」のアプリシェルの項に写り、その項に「テスト方針」の表と `E2E 対象動線:` 行があるか
 > 7. **概要の誤り**: OVERVIEW.md の全文と、各機能設計書の「何を作るか」の記述 (表の各行・図の各矢印・箇条書きの各項目) を 1 つずつ裏づける。裏づけの元は、USECASES.md (あれば) のビジネスルール、DESIGN.md「目的とスコープ」、契約の節である。OVERVIEW.md が無い、または「何を作るか」が旧い形のもの (契約の文を含む) は対象にしない。詳細の省略は指摘しない。指摘するのは次の 6 つである (食い違いは high、ほかは medium): 正本と食い違う / 正本に無い / 省略で読み手が誤解する (例外を落とした言い切り、欠けた矢印) / 用語が用語集と違う / 欠かせない利用者・流れ・状態・機能が抜けている / 概要に要らない記述 (文言・エラー・データの持ち方・例外の例外) がある。例外を落とした言い切りの修正案は、まず言い切りを弱めることにし、例外を足すのは 1 項目に 1 つまでにする。要らない記述の修正案は削除か入れ替えにする
