@@ -47,10 +47,9 @@
   home.activation.linkAgentSkills = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     agent_skills_dir="$HOME/.agents/skills"
     src_skills_dir="${dotfilesRoot}/agents/skills"
-    # utility-session-profile: Claude Code のセッションログしか読まない
     # synced: Claude Code が marketplace から同期するキャッシュ (SKILL.md を直下に持たず
     #         Codex のスキルとしては機能しない)。.gitignore 済みだがディレクトリは実在する
-    claude_only_skills="utility-session-profile synced"
+    claude_only_skills="synced"
 
     run mkdir -p "$agent_skills_dir"
 
@@ -113,6 +112,22 @@
     fi
   '';
 
+  # 開発の流れの subagent (dev-impl-implementer など) は skanehira/harness にある。Codex の
+  # プラグインは subagent を持てないので、harness の clone から同じく TOML を生成する。
+  # harness の生成物は目印が dotfiles と違うので、上の同期と互いに prune しない。
+  # dotfiles 側の同期が古い生成物を先に消すよう、その後に置く。
+  home.activation.syncHarnessCodexSubagents = lib.hm.dag.entryAfter [ "syncCodexSubagents" ] ''
+    harness_root="$HOME/dev/github.com/skanehira/harness"
+    if [ ! -x "$HOME/.deno/bin/deno" ]; then
+      warnEcho "deno が無いので harness の subagent の同期をスキップした"
+    elif [ ! -d "$harness_root/agents" ]; then
+      warnEcho "$harness_root が無いので harness の subagent の同期をスキップした"
+    else
+      run "$HOME/.deno/bin/deno" run --allow-read --allow-write \
+        "$harness_root/scripts/sync-subagents.ts" "$harness_root/agents" "$HOME/.codex/agents"
+    fi
+  '';
+
   # プラグインの導入。marketplace もインストールも宣言では効かない (実測: config.toml に
   # [marketplaces.*] を書くと空ディレクトリを見に行って "marketplace root does not contain
   # a supported manifest" で失敗し、[plugins.*] を書いても "not installed" のまま)。
@@ -142,7 +157,7 @@
           || warnEcho "codex plugin marketplace add $source に失敗した (ネットワーク断など)"
       done
 
-      for repo in misty-lantern slide-plugin; do
+      for repo in misty-lantern slide-plugin harness; do
         repo_path="$HOME/dev/github.com/skanehira/$repo"
         [ -d "$repo_path" ] || continue
         run codex plugin marketplace add "$repo_path" \
@@ -156,7 +171,8 @@
         compact-plus@compact-plus \
         archify@misty-lantern \
         bank-ledger-transcribe@misty-lantern \
-        slide-plugin@slide-plugin
+        slide-plugin@slide-plugin \
+        harness@harness
       do
         run codex plugin add "$plugin" \
           || warnEcho "codex plugin add $plugin に失敗した"

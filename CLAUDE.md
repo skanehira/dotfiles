@@ -390,11 +390,11 @@ ccds off                 # Anthropic 用へ戻す
 ```text
 agents/
 ├── AGENTS.md            ← グローバル指示の正本 (`~/.claude/CLAUDE.md` へ symlink)
-├── guidelines/          ← core/ backend/ frontend/ infra/ (起動時には自動で読まれない。グローバル指示が Read を指示する)
-├── skills/              ← 51 本 (git 管理分。16 本は外部からの vendor で、wondelai/skills の 11 本、openai/skills の 2 本、ayghri/i-have-adhd・nanaism/yomiyasu・cloudflare/security-audit-skill の各 1 本。出典は `LICENSE-wondelai` / `LICENSE-yomiyasu` / `LICENSE-cloudflare`、openai の 2 本は各ディレクトリの `LICENSE.txt`、i-have-adhd は `SKILL.md` の frontmatter。配布除外は →「スキルの配布先の限定」節)
-├── subagents/           ← 4 本 (Claude Code 形式が正本。Codex / OpenCode へは書式変換して配る)
+├── guidelines/          ← core/ (グローバル指示が取り込む collaboration.md と orchestration.md) と infra/ (Spark)。開発の流れの規約は skanehira/harness にある
+├── skills/              ← 36 本 (git 管理分。開発の流れの 15 本は skanehira/harness に移した。15 本は外部からの vendor で、wondelai/skills の 11 本、openai/skills の 2 本、ayghri/i-have-adhd・cloudflare/security-audit-skill の各 1 本。出典は `LICENSE-wondelai` / `LICENSE-cloudflare`、openai の 2 本は各ディレクトリの `LICENSE.txt`、i-have-adhd は `SKILL.md` の frontmatter。配布除外は →「スキルの配布先の限定」節)
+├── subagents/           ← 1 本 (fix-lsp-warnings。Claude Code 形式が正本。Codex / OpenCode へは書式変換して配る。開発の流れの 3 本は skanehira/harness にある)
 ├── hooks/               ← herdr-agent-state.sh (herdr 本体の配布物) と japanese-guard.py (外部から取り込んだ日本語ガード)。自作の hook は無い
-├── scripts/             ← sync-subagents.ts (Codex / OpenCode への書式変換) / subagent-format.ts / mutate-check.ts ほか
+├── scripts/             ← sync-subagents.ts (Codex / OpenCode への書式変換) / subagent-format.ts / statusline-command.sh
 ├── knowledge-profile.md ← utility-doc-reading が読み書きする
 └── bindings/            ← ランタイム固有
     ├── claude/          ← settings.json / keybindings.json / settings.deepseek.json
@@ -458,16 +458,7 @@ subagent は 3 者で唯一**書式変換が避けられない**要素である�
 deno test --allow-env --allow-run --allow-read --allow-write agents/
 ```
 
-dev-spec と dev-impl の skill に置いたスクリプトは、deno ではなく POSIX の sh と awk で書く。対象は 2 か所ある。`agents/skills/dev-spec/scripts/` は、issue 作成・依存の段数・人が読む概要と issue 本文と実装先ファイルの作り手の検査と、機能設計書の部品と設計手法・状態 × 出来事の表の検査を持つ。`agents/skills/dev-impl/scripts/` は、着手順・CI 待ちと merge・作業の終わった worktree とブランチの後片付け・追加したコメント行の抽出・テストの掛け合わせの検出を持つ。研修のプラグインで、deno の無い受講者の PC (macOS と Ubuntu) にも配るためである。触ったら、macOS の awk・GNU awk・dash と、docker の Ubuntu (dash と mawk) でテストを回す。`SH=dash` を付けると、テストが呼ぶスクリプトも dash で動く (付けないと macOS では `sh` = bash で動く)。テストは偽の gh (`tests/fake/gh` と、merge のテスト用の `tests/fake/gh-merge` と、後片付けのテスト用の `tests/fake/gh-cleanup`) を使い、`gh` が偽物を指していなければ何もせずに止まる。
-
-```bash
-for t in agents/skills/dev-spec/scripts/tests/*_test.sh agents/skills/dev-impl/scripts/tests/*_test.sh; do
-  sh "$t" </dev/null; SH=dash dash "$t" </dev/null
-  mkdir -p /tmp/bsdawk && ln -sf /usr/bin/awk /tmp/bsdawk/awk && PATH=/tmp/bsdawk:$PATH sh "$t" </dev/null
-done
-docker run --rm -v "$PWD/agents/skills":/skills:ro ubuntu:24.04 sh -c 'apt-get update -qq && apt-get install -y -qq git >/dev/null && cd /tmp && for t in /skills/*/scripts/tests/*_test.sh; do sh "$t" </dev/null; done'
-shellcheck -x -P SCRIPTDIR -s sh agents/skills/dev-spec/scripts/*.sh agents/skills/dev-spec/scripts/tests/*.sh agents/skills/dev-impl/scripts/*.sh agents/skills/dev-impl/scripts/tests/*.sh agents/skills/dev-impl/scripts/tests/fake/gh-merge agents/skills/dev-impl/scripts/tests/fake/gh-cleanup
-```
+dev-spec と dev-impl のスキルに置いた sh と awk のスクリプトは、skanehira/harness に移した。テストの回し方はそのリポジトリにある。
 
 ### スキルの配布先の限定 (`~/.agents/skills` への配布から除外)
 
@@ -477,7 +468,6 @@ shellcheck -x -P SCRIPTDIR -s sh agents/skills/dev-spec/scripts/*.sh agents/skil
 
 | 名前 | 除外する理由 |
 | --- | --- |
-| `utility-session-profile` | Claude Code のセッションログ (`~/.claude/projects/` 配下の `*.jsonl`) しか読まない |
 | `synced` | Claude Code が marketplace から同期するキャッシュ。直下に `SKILL.md` が無く Codex のスキルとして機能しない (→「live edit の範囲」の第三者書き込みの行)。OpenCode は `~/.claude/skills/synced/<uuid>/<name>/SKILL.md` の 10 本を個別のスキルとして読む |
 
 - **除外の単位**: スキルのディレクトリ単位。`references/` や `scripts/` だけが取り残されることはない
@@ -527,26 +517,26 @@ ready ── /dev-impl ──▶ in-progress ──▶ close
 
 | 状態のラベル | 次に動くもの | 状態の定義の正本 |
 | --- | --- | --- |
-| なし (未整理) | `/dev-triage` | `agents/skills/dev-triage/references/issue-states.md` |
+| なし (未整理) | `/dev-triage` | skanehira/harness の `skills/dev-triage/references/issue-states.md` |
 | `needs-design` | `/dev-feat-spec` | 同上 |
 | `design-review` / `needs-human` | 人 | 同上 |
 | `ready` / `in-progress` | `/dev-impl` | 同上 |
 
-- **リポジトリの準備**: 要らない。ラベルは各スキルが前提の確認で作る。`/dev-triage` と `/dev-feat-spec` は `agents/skills/dev-triage/scripts/setup-labels.sh` を、`/dev-spec` と `/dev-impl` は `agents/skills/dev-spec/references/issue-template.md`「ラベルの用意」を実行する。優先度などの定義は dev-triage の references にあり、プロジェクト固有の定義があるときだけ `docs/ISSUE_TRIAGE.md` を置く
+- **リポジトリの準備**: 要らない。ラベルは各スキルが前提の確認で作る。`/dev-triage` と `/dev-feat-spec` は skanehira/harness の `skills/dev-triage/scripts/setup-labels.sh` を、`/dev-spec` と `/dev-impl` は skanehira/harness の `skills/dev-spec/references/issue-template.md`「ラベルの用意」を実行する。優先度などの定義は dev-triage の references にあり、プロジェクト固有の定義があるときだけ `docs/ISSUE_TRIAGE.md` を置く
 - **旧い運用のまま残ったリポジトリ**: 削除した `dev-project-setup` が用意したものは、そのリポジトリに残る。`AGENTS.md` の「issue とボードの運用」節は「`ready` は設計 PR の merge で Actions が付ける」と書いており、スキルより優先して読まれるので、消すか書き直す。`.github/workflows/design-approved.yml` と `issue-state-sync.yml`、Project、変数 `PROJECT_*` と secret `PROJECT_APP_PRIVATE_KEY` は、使わないなら消す
 - **起動のしかた**: スキルは対象のリポジトリの clone で起動する。番号を渡すと、その issue だけを扱う (`/dev-impl` は未完了の依存先も含める)
   - `/dev-triage [issue 番号]` / `/dev-feat-spec [issue 番号]` / `/dev-impl [issue 番号]`
   - `/dev-feat-spec <PR 番号>`: 設計 PR への指摘を伝えて直させる
   - `/dev-spec`: 新規プロダクトや大きい機能を、ユーザーストーリーから対話で設計して issue に落とす
 - **承認**: 設計 PR は、merge した後に本文の「承認したら」のコマンド (`gh issue edit <番号> --add-label ready --remove-label design-review`) で、`Design-for:` の issue を `ready` にする。修正方針は、issue の本文を読んでから同じコマンドを実行する
-- **同時に動かすとき**: `/dev-impl` は同時に動かしてよい。`/dev-impl` は着手した issue に担当の印 (clone の共通の git ディレクトリの `dev-impl-claims/<番号>`。Claude Code のプロセスの pid とセッション ID) を残し、merge で消す。駐車しても消さない。別の `/dev-impl` は、印の持ち主の Claude Code が動いている issue を拾わない (`agents/skills/dev-impl/SKILL.md` Step 1「担当の印」)。Claude Code の外から `/dev-impl` を動かすと印を書けないので、そのときは同じ clone で別の `/dev-impl` を動かさない
+- **同時に動かすとき**: `/dev-impl` は同時に動かしてよい。`/dev-impl` は着手した issue に担当の印 (clone の共通の git ディレクトリの `dev-impl-claims/<番号>`。Claude Code のプロセスの pid とセッション ID) を残し、merge で消す。駐車しても消さない。別の `/dev-impl` は、印の持ち主の Claude Code が動いている issue を拾わない (skanehira/harness の `skills/dev-impl/SKILL.md` Step 1「担当の印」)。Claude Code の外から `/dev-impl` を動かすと印を書けないので、そのときは同じ clone で別の `/dev-impl` を動かさない
 - **`/dev-triage` と `/dev-feat-spec` は同時に動かさない**: 同じリポジトリで 2 つ動かすと、同じ issue を取り合う
 
 ### hooks (agents/hooks/)
 
 **`agents/hooks/` には外部の配布物を 2 本置いており、自作の hook は無い。** 応答を止めるゲートは日本語ガード `japanese-guard.py` の 1 本だけで、`herdr-agent-state.sh` は herdr へセッション状態を渡すスクリプトである。
 
-hook 以外の機械的な強制は 1 つだけ残っている。`agents/subagents/dev-impl-implementer.md` の `tools` から `Agent` を除いて**葉性を構造的に強制**している (subagent には親の hooks が届かず、指示文では違反を検出できないため)。
+hook 以外の機械的な強制は 1 つだけ残っている。skanehira/harness の `agents/dev-impl-implementer.md` の `tools` から `Agent` を除いて**葉性を構造的に強制**している (subagent には親の hooks が届かず、指示文では違反を検出できないため)。
 
 | ファイル | 起動元 | 役割 |
 | --- | --- | --- |
@@ -582,19 +572,19 @@ hook を追加したくなったときの置き場は次のとおり。
 
 | 規律 | 正本 | 破られたときに何が起きるか | 事後に気づく手段 |
 | --- | --- | --- | --- |
-| コミット規約 (`<emoji> <type>: <subject>`) | `agents/guidelines/core/commit.md` | 形式の揃わないコミットが履歴に残る。push 前なら `git commit --amend` で直せる | `git log -1 --pretty=%s` を型と照合する (commit.md が手順として規定) |
-| dev-impl の修正の周回の打ち切り (収束しなければ駐車、レビューは r5 まで) | `agents/skills/dev-impl/SKILL.md` 2.3「収束の判定」 | 収束しない issue に時間とトークンが溶ける。**実測で 22 issue 中 6 件が、当時の上限の 2 周を超えて 3 周目以降に入り、超過分だけで 5.7h を消費したことがある** | issue の完了コメントに残る「レビュー: N 周」。規定どおりなら N は最大 5 なので、6 以上なら上限超過。収束の判定を飛ばしたかは、SCRATCH の review JSON の `recurrence_of` と `origin` を数え直すと分かる |
+| コミット規約 (`<emoji> <type>: <subject>`) | skanehira/harness の `guidelines/core/commit.md` | 形式の揃わないコミットが履歴に残る。push 前なら `git commit --amend` で直せる | `git log -1 --pretty=%s` を型と照合する (commit.md が手順として規定) |
+| dev-impl の修正の周回の打ち切り (収束しなければ駐車、レビューは r5 まで) | skanehira/harness の `skills/dev-impl/SKILL.md` 2.3「収束の判定」 | 収束しない issue に時間とトークンが溶ける。**実測で 22 issue 中 6 件が、当時の上限の 2 周を超えて 3 周目以降に入り、超過分だけで 5.7h を消費したことがある** | issue の完了コメントに残る「レビュー: N 周」。規定どおりなら N は最大 5 なので、6 以上なら上限超過。収束の判定を飛ばしたかは、SCRATCH の review JSON の `recurrence_of` と `origin` を数え直すと分かる |
 | 実装系ルールの遅延参照 | `agents/AGENTS.md`「実装時」 | TDD やテスト方針を知らないまま実装が進む | **無い**。リマインドも事後検出もしない |
-| コードコメントを基本的に書かない規範と、実装後に追加コメント行を抽出して判定する自己点検 | `agents/guidelines/core/implementation.md`「コードコメント」 | コードの言い換え・変更履歴・タスク ID がコメントに残り、人と AI の読み手の文脈を占める | dev-impl では親が `agents/skills/dev-impl/scripts/added-comments.sh` の出力を implementer の報告と照合し、`review-impl` の検査項目 3 が、例外の 5 種に当たらないコメントを `medium` / `code-quality` で指摘する。dev-impl の外では **無い** |
-| E2E の中で確かめるもの・確かめないもの (文言・書式・計算結果・API の応答・DB の値は下の段のテストで確かめ、流れの途中を API の直接呼び出しで済ませない) | `agents/guidelines/core/testing.md`「E2E で確かめること」 | 文言や計算を変えるたびに遅い E2E が落ちる。画面を通らない判定では、画面が送る要求と API のつなぎ目が確かめられないまま通る | `review-impl` の検査項目 4 が、画面を通らない判定を `high` / `e2e`、下の段で確かめるべきものの比較を `medium` / `test-quality` で指摘する |
-| テストを置くのは、そのテストだけが落ちる起こりうる不具合を言えるときだけにすること (掛け合わせた表・同じ同値クラスの行・消した実装の不在の確かめを含む) | `agents/guidelines/core/testing.md`「テストを書くかを先に決める」 | 同じ不具合でしか落ちないテストが増え、実行時間と直す手間だけが増える。1 つの関数の 227 件のテストが見つける書き換えを、そのうち 6 件ですべて見つけられた例がある | dev-impl とレビューでは、`review-impl` の検査項目 1「要らないテスト」が、テストを外したまま書き換えを当てる `mutate-check.ts --with` で確かめて `medium` で指摘する。対象は表の行などの標本で、全件ではない。dev-impl の外では **無い** |
-| 件数の上限の境界を、本物のリソース (ファイル・DB の行・HTTP の要求) を上限の数だけ作らずに確かめること | `agents/guidelines/core/testing.md`「上限の境界は、量を作らずに確かめる」 | 作る時間が上限に比例して伸び、全体のテストの負荷の下でそのテストだけがタイムアウトする。空のファイル 20,001 個を作る結合テストがこれで落ち、dev-impl の修正の周回が止まる原因の 1 つになったことがある | dev-impl とレビューでは `review-impl` の検査項目 1「量を作る境界のテスト」が `medium` / `test-quality` で指摘する。それ以外では **無い** |
-| テストの実行が出した警告 (React の `act(...)` の警告など) を、pass していても 0 件にすること | `agents/guidelines/core/testing.md`「基本原則」、`agents/guidelines/frontend/react/testing.md`、警告の数え方は `agents/guidelines/core/verification.md`「5. ランナーが pass したテストの出力を隠した」 | 警告が積み上がり、新しい警告が埋もれる。エージェントから実行した vitest は pass したテストの出力を表示しないので、実装者もレビューも警告を見ないまま通す | dev-impl とレビューでは `review-impl` の検査項目 1「テストの警告」が `medium` / `test-quality` で指摘する。それ以外では **無い** (CI のログを人が読むしかない) |
+| コードコメントを基本的に書かない規範と、実装後に追加コメント行を抽出して判定する自己点検 | skanehira/harness の `guidelines/core/implementation.md`「コードコメント」 | コードの言い換え・変更履歴・タスク ID がコメントに残り、人と AI の読み手の文脈を占める | dev-impl では親が skanehira/harness の `skills/dev-impl/scripts/added-comments.sh` の出力を implementer の報告と照合し、`review-impl` の検査項目 3 が、例外の 5 種に当たらないコメントを `medium` / `code-quality` で指摘する。dev-impl の外では **無い** |
+| E2E の中で確かめるもの・確かめないもの (文言・書式・計算結果・API の応答・DB の値は下の段のテストで確かめ、流れの途中を API の直接呼び出しで済ませない) | skanehira/harness の `guidelines/core/testing.md`「E2E で確かめること」 | 文言や計算を変えるたびに遅い E2E が落ちる。画面を通らない判定では、画面が送る要求と API のつなぎ目が確かめられないまま通る | `review-impl` の検査項目 4 が、画面を通らない判定を `high` / `e2e`、下の段で確かめるべきものの比較を `medium` / `test-quality` で指摘する |
+| テストを置くのは、そのテストだけが落ちる起こりうる不具合を言えるときだけにすること (掛け合わせた表・同じ同値クラスの行・消した実装の不在の確かめを含む) | skanehira/harness の `guidelines/core/testing.md`「テストを書くかを先に決める」 | 同じ不具合でしか落ちないテストが増え、実行時間と直す手間だけが増える。1 つの関数の 227 件のテストが見つける書き換えを、そのうち 6 件ですべて見つけられた例がある | dev-impl とレビューでは、`review-impl` の検査項目 1「要らないテスト」が、テストを外したまま書き換えを当てる `mutate-check.ts --with` で確かめて `medium` で指摘する。対象は表の行などの標本で、全件ではない。dev-impl の外では **無い** |
+| 件数の上限の境界を、本物のリソース (ファイル・DB の行・HTTP の要求) を上限の数だけ作らずに確かめること | skanehira/harness の `guidelines/core/testing.md`「上限の境界は、量を作らずに確かめる」 | 作る時間が上限に比例して伸び、全体のテストの負荷の下でそのテストだけがタイムアウトする。空のファイル 20,001 個を作る結合テストがこれで落ち、dev-impl の修正の周回が止まる原因の 1 つになったことがある | dev-impl とレビューでは `review-impl` の検査項目 1「量を作る境界のテスト」が `medium` / `test-quality` で指摘する。それ以外では **無い** |
+| テストの実行が出した警告 (React の `act(...)` の警告など) を、pass していても 0 件にすること | skanehira/harness の `guidelines/core/testing.md`「基本原則」、skanehira/harness の `guidelines/frontend/react/testing.md`、警告の数え方は skanehira/harness の `guidelines/core/verification.md`「5. ランナーが pass したテストの出力を隠した」 | 警告が積み上がり、新しい警告が埋もれる。エージェントから実行した vitest は pass したテストの出力を表示しないので、実装者もレビューも警告を見ないまま通す | dev-impl とレビューでは `review-impl` の検査項目 1「テストの警告」が `medium` / `test-quality` で指摘する。それ以外では **無い** (CI のログを人が読むしかない) |
 | subagent 起動時の `model` 明示 | `agents/guidelines/core/orchestration.md` | 未指定だと agent 定義の frontmatter ではなく親のセッションモデルを継承する。検証器が実行器より弱くなりうる | **無い**。セッションのログを人が読むしかない |
-| utility-doc-audit の起動経路 (ユーザー起動と `/workflow-design-notes` の落とし込みのみ) | `agents/skills/utility-doc-audit/SKILL.md` | 普段の作業で監査が自発起動し、観点サブエージェントの fan-out 分のトークンを消費する | **無い**。`disable-model-invocation` を使わない判断のため、SKILL.md の description と本文の記述が唯一の抑止 |
-| dev-spec で UI スケッチを最初に作るとき、frontend-design を Skill ツールで起動すること (既存のスケッチに画面を足す・直すときは起動しない) | `agents/skills/dev-spec/references/ui-sketch.md` の手順 5.3「frontend-design の起動のしかた」 | 記憶にあるデザインの知識で作り込み、ジェネリックな見た目のスケッチが実装の手本になる | `UI_SKETCH.html` の痕跡の行 `<!-- frontend-design: ... -->` と、ui-sketch.md 手順 8 のレビュー観点 8 (方針の見た目が全画面に出ているか)。痕跡の行は起動しなくても書けるので、起動したことの証明にはならない |
-| dev-spec の UI スケッチを、ユーザーに渡す前に自分で撮影・操作して確かめ、別のコンテキストの批評を通すこと | `agents/skills/dev-spec/references/ui-sketch.md` の手順 5.4・5.5 と `sketch-critique.md` | 描画結果を誰も見ないままユーザーに渡り、押しても動かないキー・見出しの無い列・崩れた画面が、ユーザーの指摘として 1 件ずつ返ってくる | 撮影だけは `agents/skills/dev-spec/scripts/sketch-shots.sh` の終了コードで分かる (ui-sketch.md 手順 8 が完了の印の前に実行する)。操作のスクリプトと批評を実行したかは、**無い**。セッションのログを人が読むしかない |
-| dev-spec で細部の挙動を 1 件ずつユーザーに聞かず、方針から導いて確認点として示すこと | `agents/skills/dev-spec/references/behavior-policy.md` と、それを参照するフェーズ 2・3・6・7 の手順書 | 細部の質問が数十件になるか、聞かれないまま残ってスケッチとユースケースが食い違い、実装者が場当たりで決める | 残った未決定は、フェーズ 8 の設計チェックの観点 8 が別のコンテキストで探す。方針を立てたか・確認点を示したかは、**無い**。USECASES.md の「挙動の方針」の節と完了報告を人が読むしかない |
+| utility-doc-audit の起動経路 (ユーザー起動と `/workflow-design-notes` の落とし込みのみ) | skanehira/harness の `skills/utility-doc-audit/SKILL.md` | 普段の作業で監査が自発起動し、観点サブエージェントの fan-out 分のトークンを消費する | **無い**。`disable-model-invocation` を使わない判断のため、SKILL.md の description と本文の記述が唯一の抑止 |
+| dev-spec で UI スケッチを最初に作るとき、frontend-design を Skill ツールで起動すること (既存のスケッチに画面を足す・直すときは起動しない) | skanehira/harness の `skills/dev-spec/references/ui-sketch.md` の手順 5.3「frontend-design の起動のしかた」 | 記憶にあるデザインの知識で作り込み、ジェネリックな見た目のスケッチが実装の手本になる | `UI_SKETCH.html` の痕跡の行 `<!-- frontend-design: ... -->` と、ui-sketch.md 手順 8 のレビュー観点 8 (方針の見た目が全画面に出ているか)。痕跡の行は起動しなくても書けるので、起動したことの証明にはならない |
+| dev-spec の UI スケッチを、ユーザーに渡す前に自分で撮影・操作して確かめ、別のコンテキストの批評を通すこと | skanehira/harness の `skills/dev-spec/references/ui-sketch.md` の手順 5.4・5.5 と `sketch-critique.md` | 描画結果を誰も見ないままユーザーに渡り、押しても動かないキー・見出しの無い列・崩れた画面が、ユーザーの指摘として 1 件ずつ返ってくる | 撮影だけは skanehira/harness の `skills/dev-spec/scripts/sketch-shots.sh` の終了コードで分かる (ui-sketch.md 手順 8 が完了の印の前に実行する)。操作のスクリプトと批評を実行したかは、**無い**。セッションのログを人が読むしかない |
+| dev-spec で細部の挙動を 1 件ずつユーザーに聞かず、方針から導いて確認点として示すこと | skanehira/harness の `skills/dev-spec/references/behavior-policy.md` と、それを参照するフェーズ 2・3・6・7 の手順書 | 細部の質問が数十件になるか、聞かれないまま残ってスケッチとユースケースが食い違い、実装者が場当たりで決める | 残った未決定は、フェーズ 8 の設計チェックの観点 8 が別のコンテキストで探す。方針を立てたか・確認点を示したかは、**無い**。USECASES.md の「挙動の方針」の節と完了報告を人が読むしかない |
 | OpenCode が共通の正本を Read すること | `agents/bindings/opencode/AGENTS.md` | OpenCode は `~/.claude/CLAUDE.md` を自動では読まない (→「配布先」節) ため、指示を守らないと**エラーも警告も出さずに共通ハーネス無しで走る** | **無い**。セッションのログを人が読むしかない |
 
 ### subagents (agents/subagents/)
@@ -632,7 +622,7 @@ Android (`home-android.nix`) は `codex.nix` を import しないので Codex �
 for p in ~/.claude/CLAUDE.md ~/.claude/guidelines ~/.claude/skills ~/.claude/agents \
          ~/.claude/hooks ~/.claude/scripts ~/.claude/knowledge-profile.md \
          ~/.claude/settings.json ~/.claude/keybindings.json \
-         ~/.codex/AGENTS.md ~/.agents/skills/dev-impl /etc/codex/config.toml \
+         ~/.codex/AGENTS.md ~/.agents/skills/saas-pricing-design /etc/codex/config.toml \
          ~/.config/opencode/AGENTS.md ~/.config/opencode/opencode.json \
          ~/.config/opencode/cli.json ~/.config/opencode/plugins/spark-served.ts; do
   [ -L "$p" ] && printf 'OK   %s -> %s\n' "$p" "$(readlink -f "$p")" || printf 'NG   %s (symlink ではない)\n' "$p"
@@ -647,12 +637,12 @@ for d in ~/.codex/agents ~/.config/opencode/agents; do
 done   # 2 行とも OK であること。NG の diff は < が生成されていない subagent、> が正本から消えたのに残っている生成物
 
 # 3. 除外とバージョン
-ls ~/.agents/skills | grep -cE '^(utility-session-profile|synced)$' || :   # 0 (Codex への配布から除外)
+ls ~/.agents/skills | grep -cE '^synced$' || :   # 0 (Codex への配布から除外)
 # codex のプラグインは下の「プラグインは別枠」の手順で 7 本だけ確かめる (codex plugin list の全体は 1 MB を超える)
 opencode --version                                # opencode v2.0.22 (nix/pkgs/opencode.nix の version)。CLI の版しか見ないので、常駐サービスの版は Directory Structure の `agents/bindings/opencode/` 項の ps と readlink の比較で確かめる
 ```
 
-**Android は Codex 向けを除いて判定する。** `codex.nix` を import しないので、1 の `~/.codex/AGENTS.md` / `~/.agents/skills/dev-impl` / `/etc/codex/config.toml` の 3 行と、2 の `~/.codex/agents` の行は NG になるのが正しく、`codex plugin list` も `codex` 自体が無い。それ以外の行がすべて OK なら合格である。
+**Android は Codex 向けを除いて判定する。** `codex.nix` を import しないので、1 の `~/.codex/AGENTS.md` / `~/.agents/skills/saas-pricing-design` / `/etc/codex/config.toml` の 3 行と、2 の `~/.codex/agents` の行は NG になるのが正しく、`codex plugin list` も `codex` 自体が無い。それ以外の行がすべて OK なら合格である。
 
 **プラグインは別枠で、`installed` にならないことがある。** 確かめるコマンドと、落ちていたときに手で流す手順は Directory Structure の `agents/bindings/codex/` 項にある。
 
@@ -733,8 +723,8 @@ PY
 | OpenCode は同じ識別子のスキルを 1 つにまとめる | 2026-10-03 | opencode v2.0.22 のソースを読み、実環境のスキル置き場を `opencode api skill.list` で列挙して重複 0 件を確かめた |
 | OpenCode V2 は `~/.claude/CLAUDE.md` へフォールバックしない | 2026-10-03 | opencode v2.0.22 の `packages/core/src/config/plugin/instruction.ts` を読む |
 | OpenCode は subagent 名をファイルパスから決める | 2026-10-03 | opencode v2.0.22 の `packages/core/src/config/plugin/agent.ts` を読み、生成物 4 本が `opencode debug agents` に出ることを確かめた |
-| vitest 5 は実行元をエージェントと判定すると既定の reporter を `minimal` にし、pass したテストの出力を表示しない (`agents/guidelines/core/verification.md` の失敗 5 の前提) | 2026-11-28 (vitest 5.0.5) | `node_modules/vitest/dist/chunks/defaults.*.js` の `reporters` の既定値が `isAgent ? "minimal" : "default"` であることを見る |
-| Testing Library の `waitFor` は待つ間だけ act の環境を切り替え、vitest の `afterEach` は既定で登録の逆順に走る (`agents/guidelines/frontend/react/testing.md` の前提) | 2026-11-28 (@testing-library/react 16.3.3、vitest 5.0.5) | `@testing-library/react/dist/pure.js` の `setReactActEnvironment(false)` と、vitest の `sequence.hooks ??= "stack"` を見る |
+| vitest 5 は実行元をエージェントと判定すると既定の reporter を `minimal` にし、pass したテストの出力を表示しない (skanehira/harness の `guidelines/core/verification.md` の失敗 5 の前提) | 2026-11-28 (vitest 5.0.5) | `node_modules/vitest/dist/chunks/defaults.*.js` の `reporters` の既定値が `isAgent ? "minimal" : "default"` であることを見る |
+| Testing Library の `waitFor` は待つ間だけ act の環境を切り替え、vitest の `afterEach` は既定で登録の逆順に走る (skanehira/harness の `guidelines/frontend/react/testing.md` の前提) | 2026-11-28 (@testing-library/react 16.3.3、vitest 5.0.5) | `@testing-library/react/dist/pure.js` の `setReactActEnvironment(false)` と、vitest の `sequence.hooks ??= "stack"` を見る |
 | Linux で herdr の SessionStart が失敗したとき、Claude Code がその失敗を表示するか | 未確認 | Linux で Claude Code を起動して見る |
 | Codex の `spawn_agent` は `fork_turns` を省くと `"all"` (親の会話をすべて引き継ぐ) になり、既定値を変える `[agents]` のキーは無い (`agents/bindings/codex/AGENTS.md` の `fork_turns` の項の前提) | 2026-11-28 (Codex 0.172.0) | セッションログの `spawn_agent` のスキーマにある `fork_turns` の説明を読む。バイナリの `[agents]` のキーは `max_threads` / `max_depth` / `default_subagent_model` / `default_subagent_reasoning_effort` / `job_max_runtime_seconds` / `interrupt_message` で、fork を決めるものは無い |
 | Codex の文脈の圧縮の後も `~/.codex/AGENTS.md` の本文は残り、スキルの本文は残らない (同じ項がこのファイルに規則を置く理由) | 2026-11-28 (Codex 0.172.0) | セッションログの `compacted` の `replacement_history` に、`AGENTS.md` の本文とスキルの本文が含まれるかを見る |
