@@ -32,6 +32,12 @@
   # cli.json (keybinds / theme) も symlink で配る。起動しただけでは V2 は書き換えない。
   # ただし TUI でテーマ等を変えると、V2 は一時ファイルを書いて rename で置き換えるので
   # symlink が実ファイルに化け、repo との同期が黙って切れる。設定は repo 側を編集して変える。
+  # 開発の流れのスキルと subagent は skanehira/harness の opencode/harness.ts が登録する。
+  # symlink にすると import.meta.url の解決がランタイムに依存するので、clone の実体を
+  # import し直すだけのファイルを置く。
+  home.file.".config/opencode/plugins/harness.ts".text =
+    "export { default } from \"${config.home.homeDirectory}/dev/github.com/skanehira/harness/opencode/harness.ts\";\n";
+
   home.file.".config/opencode/cli.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfilesRoot}/agents/bindings/opencode/cli.json";
 

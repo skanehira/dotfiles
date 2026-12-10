@@ -100,7 +100,8 @@
     "stripe@claude-plugins-official": true,
     "html-plan@claude-community": true,
     "timeline@claude-timeline": true,
-    "pstack@cursor-plugins": true
+    "pstack@cursor-plugins": true,
+    "harness@harness": true
   },
   "extraKnownMarketplaces": {
     "agent-plugins-for-aws": {
@@ -181,6 +182,12 @@
       "source": {
         "source": "github",
         "repo": "cursor/plugins"
+      }
+    },
+    "harness": {
+      "source": {
+        "source": "github",
+        "repo": "skanehira/harness"
       }
     }
   },

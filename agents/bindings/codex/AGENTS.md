@@ -8,8 +8,9 @@
 - リポジトリやタスクの内容によらず、すべてのセッションで必ず `~/.claude/CLAUDE.md` を参照し、その内容 (エスカレーション、オーケストレーションとモデル階層、実装時の手順) に従う。
 - これは Claude Code 専用の文書ではない。正本は `dotfiles/agents/AGENTS.md` で、`~/.claude/CLAUDE.md` はその symlink である。
 - `~/.claude/guidelines/...` も同じ正本 (`dotfiles/agents/guidelines/`) への symlink で、Codex 用に別の版は無い。**ルールは Claude 綴りで書かれているので、下の「Claude 綴りの読み替え」に従って読む。**
-- `~/.claude/CLAUDE.md` が `@guidelines/core/<name>.md` の形で取り込んでいる 3 本 (`collaboration.md` / `orchestration.md` / `documentation.md`) は、Claude Code は起動時に展開するが Codex は展開しない。`~/.claude/CLAUDE.md` を Read したら、続けてこの 3 本を `~/.claude/guidelines/core/` から Read する。
+- `~/.claude/CLAUDE.md` が `@guidelines/core/<name>.md` の形で取り込んでいる 2 本 (`collaboration.md` / `orchestration.md`) は、Claude Code は起動時に展開するが Codex は展開しない。`~/.claude/CLAUDE.md` を Read したら、続けてこの 2 本を `~/.claude/guidelines/core/` から Read する。
 - スキルも共有である。`~/.agents/skills/<name>` は `dotfiles/agents/skills/<name>` への symlink で、Claude Code が読む `~/.claude/skills/<name>` と同じ実体を指す。
+- 開発の流れのスキル (dev-spec・dev-impl・workflow-* など) と subagent (dev-impl-implementer・review-impl・tech-investigation) は、skanehira/harness にある。スキルは Codex のプラグイン `harness@harness` として入り、`harness:<スキル名>` の名前で並ぶ。subagent は harness の clone から `~/.codex/agents/` に生成される
 
 ## 基本方針
 
@@ -29,6 +30,7 @@
 | スキル | `~/.agents/skills/<name>` (Codex の skill root `r1`) | `agents/skills/<name>` | 中身の編集は即反映。**追加と削除は `drs` / `hms` が要る** (個別 symlink の張り直し) |
 | subagent | `~/.codex/agents/*.toml` | `agents/subagents/*.md` を書式変換したもの | **変更も追加も `drs` / `hms` が要る** (TOML の再生成) |
 | ルール | `~/.claude/guidelines/` を絶対パスで直接 Read する (Codex 側に複製は無い) | `agents/guidelines/` | 即反映 (symlink) |
+| 開発の流れのスキル・subagent・規約 | Codex のプラグイン `harness@harness` (`~/.codex/plugins/cache/harness/`)。subagent は `~/.codex/agents/*.toml` | skanehira/harness | プラグインの更新と `drs` / `hms` (subagent の再生成) で反映 |
 | MCP | `/etc/codex/config.toml` の `[mcp_servers.*]` | `agents/bindings/codex/config.toml` | 即反映 (symlink)。全マシン共通のサーバだけを system レイヤーに置き、マシン固有のものは Codex 自身が `~/.codex/config.toml` (user レイヤー) に書く |
 
 `~/.claude/CLAUDE.md` / `~/.claude/guidelines` / `~/.claude/skills` / `~/.agents/skills` はすべて dotfiles への symlink なので、本文の編集は `drs` / `hms` を待たずに反映される。
