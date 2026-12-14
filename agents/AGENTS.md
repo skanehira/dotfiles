@@ -19,6 +19,8 @@
 - grep は rg コマンドを使う
 - 変数や glob を含むパスを `rm` で消すときは、`rm -rf "${DIR:?}"/*` のように空の変数を弾く形にするか、パスをそのまま書く。Claude Code は `rm -rf "$DIR"/*` を、同じ行のほかのコマンドによっては「変数が空ならルートを消す」危険な削除と判定し、`bypassPermissions` でも確認を出す。誰も答えないバックグラウンドの run はそこで止まる (2026-11-13 に、実装の subagent が `rm -rf "$E"/* && …; for …` の 1 行で 25 分止まり、run ごと止められた)
 - 委任の受け方・報告の粒度・提案の姿勢 → @guidelines/core/collaboration.md
+- `<HARNESS_ROOT>` は、読み込んでいる harness プラグインの置き場所の絶対パスである。ランタイムと版で変わる (例: Claude Code では `~/.claude/plugins/cache/harness/harness/<版>`)。subagent への指示文に書くときは、絶対パスに置き換えて書く
+- 判断を求める質問を書く前に、`<HARNESS_ROOT>/guidelines/core/questions.md` を Read してその形に従う (Q1 / Q2 と A / B / C の記号、推奨の案を先頭に置くこと)
 - 文書ファイルを書く・直すときは、書き始める前に `/workflow-doc-write` を起動する。文書の規範はそのスキルが読む
 - 要件・挙動は実装語 (コードの識別子・関数名・内部の型名) を使わず、文章だけで何が起きるか分かるように書く。技術の公式用語 (Pod・Service など) は実装語に当たらないので言い換えない。言い回しで造語を作らない
 
@@ -30,7 +32,7 @@
 ## 実装時
 
 - 実装はメインループ直営で行い、テスト実行 (巨大出力のみ) とコミット実行は Haiku に委譲する (判断基準は `~/.claude/guidelines/core/orchestration.md`「委譲の判断」)
-- 実装が一段落したらレビュー subagent で事後検証する (起動条件は `~/dev/github.com/skanehira/harness/guidelines/core/implementation.md`)
+- 実装が一段落したらレビュー subagent で事後検証する (起動条件は `<HARNESS_ROOT>/guidelines/core/implementation.md`)
 
 ## 深掘り・壁打ちが必要なとき
 

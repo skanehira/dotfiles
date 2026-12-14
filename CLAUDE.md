@@ -669,7 +669,7 @@ opencode --version                                # opencode v2.0.22 (nix/pkgs/o
 
 - **ツールの引数の形**は 3 者で揃えていない。スキル・ルール・subagent の本文はツールの呼び出し例 (引数つき) を載せず、何を聞くか・何を起動するかの意図だけを書くので、引数は各ランタイムが自分のツールのスキーマで組み立てる。Codex と OpenCode のツールスキーマを実測する手段が無く、推測で例を書くと誤った例を配ることになるため。本文に残るツール名は binding の読み替え表で読む。スキルの frontmatter の `allowed-tools` は Claude 綴りのまま残り (扱いは `agents/bindings/{codex,opencode}/AGENTS.md` の「読み替えで吸収できないもの」節)、subagent の `tools` は書式変換で生成物から落ちる (扱いは同じ 2 ファイルの「3 者で表現できない subagent の属性」節)
 - **選択式の質問の形**も揃わない。Codex の `request_user_input` は 2〜3 択の単一選択である。両 binding とも OpenCode の `question` にも同じ線を引き、4 択以上や複数選択の質問は、選択肢を番号付きでメッセージに並べて番号で答えてもらうと書いてある
-- **guidelines の読み込み**は 3 者とも、グローバル指示の「Read せよ」に頼る。guidelines は Claude Code が起動時に自動で読む `~/.claude/rules` ではなく `~/.claude/guidelines` に置くので、Claude Code でも自動では読まれない。例外は、グローバル指示が `@` で取り込む 3 本 (`collaboration.md` / `orchestration.md` / `documentation.md`) である。Claude Code はこの 3 本を起動時に展開し、Codex と OpenCode は binding の Read 指示で読む。Read 指示を守るかはモデル任せで、3 者で「同じルールが同じタイミングで効く」ことまでは保証していない
+- **guidelines の読み込み**は 3 者とも、グローバル指示の「Read せよ」に頼る。guidelines は Claude Code が起動時に自動で読む `~/.claude/rules` ではなく `~/.claude/guidelines` に置くので、Claude Code でも自動では読まれない。例外は、グローバル指示が `@` で取り込む 2 本 (`collaboration.md` / `orchestration.md`) である。Claude Code はこの 2 本を起動時に展開し、Codex と OpenCode は binding の Read 指示で読む。Read 指示を守るかはモデル任せで、3 者で「同じルールが同じタイミングで効く」ことまでは保証していない
 - **共通の正本の自動読み込み**は Claude Code だけが持つ (Codex と OpenCode が読むものは「配布先」節)。共通の正本は binding 内の Read 指示で届ける。指示を守るかはモデル任せで、Claude Code の自動展開のような機械的な保証は無い
 
 ## 依拠する外部事実
