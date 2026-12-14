@@ -1,7 +1,7 @@
-The following skill is vendored from https://github.com/cloudflare/security-audit-skill (no tags, commit c1c8a8c1471069fb0e188eeaff69b8e8db6564a8).
-Files: security-audit (18 files copied unmodified from skills/security-audit/ of the upstream repository)
-Excluded: skills/security-audit/validate-findings.test.cjs and validate-coverage-ledger.test.cjs. `deno test agents/` collects *.test.cjs, and these tests fail under it because they start process.execPath with Node flags. The repository root's README.md is not copied; its LICENSE is reproduced below.
-Re-fetch: git clone --depth 1 https://github.com/cloudflare/security-audit-skill.git <tmp>, run both excluded tests there with node, replace agents/skills/security-audit/ with <tmp>/skills/security-audit/ using cp -Rp, delete the two test files, and update this header.
+The following skill is vendored from https://github.com/cloudflare/security-audit-skill (no tags, commit b76cf16b6b6b9d386f37ca15dbc8b4d292c9a7f6).
+Files: security-audit (59 files copied unmodified from skills/security-audit/ of the upstream repository)
+Excluded: every *.test.* file under skills/security-audit/ (15 *.test.cjs and delegate/omp-source.test.py). `deno test agents/` collects *.test.cjs, and these tests fail under it because they start process.execPath with Node flags. The repository root's README.md, bench/ and .github/ are not copied; its LICENSE is reproduced below.
+Re-fetch: git clone --depth 1 https://github.com/cloudflare/security-audit-skill.git <tmp>, run the upstream tests there as .github/workflows/tests.yml does (node --test on skills/security-audit/*.test.cjs and on the diff-review, unit-review, deps and delegate subdirectories; python3 -B skills/security-audit/delegate/omp-source.test.py), delete agents/skills/security-audit/, copy <tmp>/skills/security-audit/ there with cp -Rp, run find agents/skills/security-audit -name '*.test.*' -delete, confirm with diff -r that only the test files differ, and update this header.
 
 --- upstream LICENSE ---
 
