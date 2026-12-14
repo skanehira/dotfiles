@@ -33,6 +33,7 @@
 
 - 実装はメインループ直営で行い、テスト実行 (巨大出力のみ) とコミット実行は Haiku に委譲する (判断基準は `~/.claude/guidelines/core/orchestration.md`「委譲の判断」)
 - 実装が一段落したらレビュー subagent で事後検証する (起動条件は `<HARNESS_ROOT>/guidelines/core/implementation.md`)
+- **PR は最初から `/workflow-create-pr` で作る。`gh pr create` を直接打たない。** スキルを使えない事情があるときは、PR を作る前にその理由を開発者に示す
 
 ## 深掘り・壁打ちが必要なとき
 
