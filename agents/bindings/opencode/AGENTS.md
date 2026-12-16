@@ -13,7 +13,7 @@
 - `~/.claude/guidelines/...` も同じ正本 (`dotfiles/agents/guidelines/`) への symlink で、OpenCode 用に別の版は無い。**ルールは Claude 綴りで書かれているので、下の「Claude 綴りの読み替え」に従って読む。**
 - `~/.claude/CLAUDE.md` が `@guidelines/core/<name>.md` の形で取り込んでいる 2 本 (`collaboration.md` / `orchestration.md`) は、Claude Code は起動時に展開するが OpenCode は展開しない。`~/.claude/CLAUDE.md` を Read したら、続けてこの 2 本を `~/.claude/guidelines/core/` から Read する。
 - スキルも共有である。`~/.agents/skills/<name>` と `~/.claude/skills/<name>` は、どちらも `dotfiles/agents/skills/<name>` と同じ実体を指す。
-- 開発の流れのスキル (dev-spec・dev-impl・workflow-* など) と subagent (dev-impl-implementer・review-impl・tech-investigation) は、skanehira/harness にある。`~/.config/opencode/plugins/harness.ts` が、harness の clone の `opencode/harness.ts` を読み込んで登録する
+- 開発の流れのスキル (dev-spec・dev-impl・workflow-* など) と subagent (dev-impl-implementer・review-impl・tech-investigation) は、skanehira/harness にある。`~/.config/opencode/plugins/harness.ts` が、harness の clone の `opencode/plugin.ts` を読み込んで登録する。このファイルは harness の `tools/install.ts` が書く
 
 ## 基本方針
 
@@ -33,7 +33,7 @@
 | subagent | `~/.config/opencode/agents/*.md` | `agents/subagents/*.md` を書式変換したもの | **変更も追加も `drs` / `hms` が要る** (Markdown の再生成) |
 | ルール | `~/.claude/guidelines/` を絶対パスで直接 Read する (OpenCode 側に複製は無い) | `agents/guidelines/` | 即反映 (symlink) |
 | Spark の provider 設定 | `~/.config/opencode/opencode.json` | `agents/bindings/opencode/opencode.json` | 即反映 (symlink。常駐サービスが変更を検知して読み直す実装がソースにあるが、反映を実際に確かめてはおらず、読み直しを外から観測する手段も確かめていない。変更が効いていないように見えたら `opencode service restart`) |
-| 開発の流れのスキル・subagent・規約 (プラグイン) | `~/.config/opencode/plugins/harness.ts` | skanehira/harness の `opencode/harness.ts` | clone の更新で反映 |
+| 開発の流れのスキル・subagent・規約 (プラグイン) | `~/.config/opencode/plugins/harness.ts` (harness の `tools/install.ts` が書く) | skanehira/harness の `opencode/plugin.ts` | clone の更新で反映 |
 | 配信中モデルの選択 (プラグイン) | `~/.config/opencode/plugins/spark-served.ts` | `agents/bindings/opencode/plugins/spark-served.ts` | 即反映 (symlink。読み直しの確度は上の行と同じ) |
 | TUI のキーバインドとテーマ | `~/.config/opencode/cli.json` | `agents/bindings/opencode/cli.json` | 即反映 (symlink)。**TUI でテーマなどを変えると symlink が実ファイルに置き換わり repo との同期が切れる**ので、変えるときは repo 側を編集する |
 
@@ -69,8 +69,8 @@ readlink -f ~/.claude/guidelines                # dotfiles の agents/guidelines
 | 内訳 | 件数 |
 | --- | --- |
 | OpenCode の組み込み (`OpenCode` / `Report`) | 2 |
-| `agents/skills/` の git 管理のスキル | 36 |
-| harness のプラグインが登録するスキル | 15 |
+| `agents/skills/` の git 管理のスキル | 33 |
+| harness のプラグインが登録するスキル | 19 |
 | Claude Code の同期キャッシュ (`synced` の下) | 10 |
 | `~/.claude/skills/README.md` | 1 |
 | `~/.agents/skills` に他ツールが入れたもの | マシンによる (このマシンでは 5。Android では 0) |
