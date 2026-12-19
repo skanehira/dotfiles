@@ -1,4 +1,9 @@
-agents/hooks/japanese-guard.py は https://github.com/minorun365/claude-code-japanese-guard (commit 4434ef4b65f87959a3d0fb0dd8ed584bcfe3cc1c) の hooks/japanese-guard.py を無改変で取り込んだもの。
+agents/hooks/japanese-guard.py は上流の hooks/japanese-guard.py に変更を加えたもの。
+上流: https://github.com/minorun365/claude-code-japanese-guard
+取り込んだ版は commit 4434ef4b65f87959a3d0fb0dd8ed584bcfe3cc1c である。
+dotfiles での変更は 1 点で、内部思考 (thinking ブロック) を英語判定の対象から外している。
+内部思考は後の応答で書き換えられない。
+そのため Stop で差し戻すと、モデルは書き直した思考を本文として回答のあとに出力する。Ollama Cloud の deepseek のように英語で考えるモデルで起きる。
 
 ----- NOTICE -----
 claude-code-japanese-guard

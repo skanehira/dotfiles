@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# dotfiles での変更: 上流 (minorun365/claude-code-japanese-guard) の hooks/japanese-guard.py に変更を加えている。
+# 英語判定の対象から内部思考 (thinking ブロック) を外した。理由と変更の記録は LICENSE-japanese-guard にある。
 """Claude Code の Stop hook。ターンの本文が英語主体なら、終了させずに日本語で書き直させる。
 
 検査するのは次の3つ。
@@ -10,7 +12,7 @@
    1行なら英字 MIN_LATIN_MID_LONG 以上を見る。ツールを呼ぶ前の1行の前置きは画面で小さく出るだけなので
    対象にしない。差し戻すと、日本語の最終回答のあとに前置きだけを書き直す応答がもう1通出て、かえって
    読みにくくなる。数行の途中報告は本文と同じ大きさで出るので見る。
-   途中報告は text ではなく thinking ブロック（thinkingDisplay が updates）として記録されることもある。
+   内部思考（thinking ブロック）は後の応答で書き換えられないため検査しない。
 wrap_up は PreToolUse hook としても同じ判定で止める。箱が英語のまま画面に出る前に差し戻すため。
 最終回答は hook の入力 last_assistant_message でも見る。transcript への書き込みが遅れても
 見逃さないため。入るのは最後の応答1件だけなので、transcript の判定も残して両方で見る。
@@ -197,11 +199,6 @@ def english_passages(transcript_path, entries=None):
                         hits.append(head(text, "（次の一手の箱）"))
             elif block.get("type") == "text":
                 final.append(block.get("text", ""))
-            elif block.get("type") == "thinking" and entry.get("thinkingDisplay") == "updates":
-                # thinkingDisplay が updates のとき、中身のある thinking は画面に途中報告として出る
-                text = block.get("thinking") or ""
-                if text.strip() and is_mid_report_english(text):
-                    hits.append(head(text, "（途中の報告）"))
     hits += [head(text) for text in final if is_english(text)]
     return hits
 

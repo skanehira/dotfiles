@@ -541,11 +541,11 @@ hook 以外の機械的な強制は 1 つだけ残っている。Claude Code で
 | ファイル | 起動元 | 役割 |
 | --- | --- | --- |
 | `herdr-agent-state.sh` | Claude Code の `settings.json` の SessionStart (`~/.claude/hooks/` 経由) | herdr にセッション状態を渡す。herdr 本体が配布するファイル。`settings.json` 側の登録は mac の絶対パス (`bash '/Users/skanehira/.claude/hooks/herdr-agent-state.sh' session`) で書かれ、OS の条件が無い。そのため Linux でも SessionStart で起動されるが、そのパスにファイルが無く bash が失敗する |
-| `japanese-guard.py` | Claude Code の `settings.json` の Stop と PreToolUse (matcher は `mcp__.*__wrap_up`)。`python3` で `${GHQ_ROOT:-$HOME/dev}` 経由の絶対パスを起動する | ターンの本文の英字が日本語の文字数の 3 倍を超えたら、Stop を block して日本語で書き直させる。差し戻しは 1 ターンに 1 回までである。PreToolUse では、英語で書いた「次の一手」の箱 (デスクトップアプリの `wrap_up` ツール) を deny する。判定の詳細と環境変数 `JAPANESE_GUARD_*` はファイル冒頭の docstring にある |
+| `japanese-guard.py` | Claude Code の `settings.json` の Stop と PreToolUse (matcher は `mcp__.*__wrap_up`)。`python3` で `${GHQ_ROOT:-$HOME/dev}` 経由の絶対パスを起動する | ターンの本文の英字が日本語の文字数の 3 倍を超えたら、Stop を block して日本語で書き直させる。差し戻しは 1 ターンに 1 回までである。PreToolUse では、英語で書いた「次の一手」の箱 (デスクトップアプリの `wrap_up` ツール) を deny する。英語判定の対象は本文と途中報告の text で、内部思考 (thinking ブロック) は含めない。判定の詳細と環境変数 `JAPANESE_GUARD_*` はファイル冒頭の docstring にある |
 
 日本語ガードは次の前提で置いている。
 
-- **取り込み元**: `minorun365/claude-code-japanese-guard` の `hooks/japanese-guard.py` を無改変で置く。取り込んだコミットとライセンス (Apache-2.0。NOTICE を含む) は `agents/hooks/LICENSE-japanese-guard` にある。上流の新しい版は、中身を読んでから置き換え、同ファイルのコミットを書き換える。閾値はファイルを改変せず、環境変数で変える
+- **取り込み元**: `minorun365/claude-code-japanese-guard` の `hooks/japanese-guard.py` を取り込み、1 点だけ変えている。内部思考 (thinking ブロック) は英語判定の対象から外す。thinking は後の応答で書き換えられない。そのため Stop で差し戻すと、モデルは書き直した思考を本文として回答のあとに出力する (Ollama Cloud の deepseek のように英語で考えるモデルで起きる)。取り込んだコミットとライセンス (Apache-2.0。NOTICE を含む) と変更の記録は `agents/hooks/LICENSE-japanese-guard` にある。上流の新しい版は、中身を読んでから置き換え、この変更を当て直し、同ファイルのコミットを書き換える。閾値は環境変数で変える
 - **python3 が要る**: dotfiles は python3 を入れない。mac は `/usr/bin/python3` を、Linux はディストリの python3 を使う。python3 が無い環境では Stop のたびに hook が失敗する。失敗しても応答は止まらない
 - **`claude -p` でも効く**: 人が読まない出力を作るスクリプトでは `JAPANESE_GUARD_DISABLE=1` を渡す。`GHQ_ROOT` を子プロセスに渡さないスクリプト (`utility-harness-measure` の `measure.py` など) でも、パスは `$HOME/dev` に解決するので hook は動く
 - **Codex と OpenCode には配らない**: Claude Code の会話の記録 (transcript) と、Stop hook の入力 `last_assistant_message` の形式を読むスクリプトだからである
