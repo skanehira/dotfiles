@@ -38,7 +38,7 @@ args = ["-y", "@upstash/context7-mcp"]
 
 [mcp_servers.chrome-devtools]
 command = "npx"
-args = ["chrome-devtools-mcp@latest"]
+args = ["chrome-devtools-mcp@latest", "--headless", "--idleTimeout=10m"]
 
 # hooks はこのファイルには無い。自作の deny する hook は無く、Claude Code の日本語ガード
 # (agents/hooks/japanese-guard.py) は Claude Code の会話の記録を読むので移植しない。
