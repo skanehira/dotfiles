@@ -1,12 +1,13 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "env": {
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5[1m]",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5-1[1m]",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-6[1m]",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5-2[1m]",
     "ANTHROPIC_MODEL": "opus",
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "ENABLE_COMMIT_REVIEW": "0",
-    "CLAUDE_CODE_DISABLE_INLINE_SHELL_RM_PROMPT": "1"
+    "CLAUDE_CODE_DISABLE_INLINE_SHELL_RM_PROMPT": "1",
+    "CLAUDE_CODE_EFFORT_LEVEL": "max"
   },
   "includeCoAuthoredBy": true,
   "permissions": {
@@ -32,10 +33,6 @@
     "defaultMode": "bypassPermissions"
   },
   "model": "opus",
-  "fallbackModel": [
-    "claude-opus-4-8",
-    "sonnet"
-  ],
   "enableAllProjectMcpServers": true,
   "hooks": {
     "SessionStart": [
@@ -195,13 +192,15 @@
   "language": "Japanese",
   "spinnerTipsEnabled": false,
   "alwaysThinkingEnabled": true,
-  "effortLevel": "medium",
+  "effortLevel": "xhigh",
   "modelSettings": {
     "claude-opus-5-5": {
-      "effortLevel": "high"
+      "effortLevel": "xhigh"
+    },
+    "claude-opus-5-6": {
+      "effortLevel": "xhigh"
     }
   },
-  "advisorModel": "claude-fable-5-2",
   "tui": "fullscreen",
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
