@@ -59,6 +59,15 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${GHQ_ROOT:-$HOME/dev}/github.com/skanehira/dotfiles/agents/hooks/pr-skill-guard.py\""
+          }
+        ]
+      },
+      {
         "matcher": "mcp__.*__wrap_up",
         "hooks": [
           {
